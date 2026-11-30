@@ -6,7 +6,7 @@ license: MIT
 
 # Protect and instrument an MCP server with Clerk
 
-1. Install a `@clerk/mcp-tools` version at or above `1.1.0` with the framework's packages below. Import from its framework subpath (`/express`, `/hono`, `/next`), and from `/server` in code shared between adapters.
+1. Install a `@clerk/mcp-tools` version at or above `1.1.0` with the framework's packages below. Import from its framework subpath (`/express`, `/hono`, `/next`, or `/fetch` for Cloudflare Workers), and from `/server` in code shared between adapters.
 2. Register the server's public URL with Clerk through the [clerk-cli MCP-server recipe](../clerk-cli/references/recipes.md#your-own-mcp-server). Use the URL it registers, path included, as `resourceUrl`.
 3. Set `CLERK_SECRET_KEY` and the publishable key in the server environment: `CLERK_PUBLISHABLE_KEY` for Express and Hono, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` for Next.js. A Next.js app that passes its keys to `clerkMiddleware()` or runs keyless passes `clerkClient: () => clerkClient()` from `@clerk/nextjs/server` in the options instead, and keeps `/mcp` in the middleware's `matcher` so that client gets the middleware's keys.
 4. Mount the metadata and MCP routes below with one shared options object, so the metadata's `resource` is the URL the MCP route checks.
@@ -135,7 +135,7 @@ To send less, pass `reporting: { ipAddress: false, userAgent: false, identity: f
 
 `mcpAuth`, `streamableHttpHandler`, and `withClerkMcpAuth` are deprecated and refuse `reporting` with a `Clerk error:`. Replace Express or Hono `mcpAuth` plus `streamableHttpHandler` with `clerkInstrumentHandler(createMcpHandler(createServer), options)`, and Next.js `withClerkMcpAuth(handler, options)` with `clerkInstrumentHandler(handler, options)`; add `clerkInstrumentServer` where each server is created. On MCP SDK 1.x, pass your own handler serving the SDK's transport instead of `createMcpHandler`: `StreamableHTTPServerTransport` on Express, as the Express README's "MCP SDK 1.x" section shows, or `WebStandardStreamableHTTPServerTransport` on Hono.
 
-On Cloudflare Workers, use the Hono adapter.
+On Cloudflare Workers, import from `@clerk/mcp-tools/fetch`: `createClerkMcpWorker` builds the whole Worker, and `clerkInstrumentHandler` adds MCP to an existing Worker. Follow the package's fetch README.
 
 ## Verify
 
