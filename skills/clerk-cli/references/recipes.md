@@ -370,7 +370,7 @@ clerk api /v1/platform/applications/app_abc123 --platform
 
 ## Your own MCP server
 
-`clerk agents mcp` makes Clerk the OAuth authorization server of an MCP server you build. It is unrelated to `clerk mcp`, which connects AI editors to Clerk's hosted MCP server. It needs CLI `<MIN_CLI_VERSION>` or later and a claimed app.
+`clerk agents mcp` makes Clerk the OAuth authorization server of an MCP server you build. It is unrelated to `clerk mcp`, which connects AI editors to Clerk's hosted MCP server. It needs CLI `<MIN_CLI_VERSION>` or later and a claimed app. The `setup_prompt` it returns uses `clerkInstrumentHandler` from `@clerk/mcp-tools/fetch`; if the server's installed `@clerk/mcp-tools` doesn't export it, upgrade to the latest release.
 
 Confirm the target app and instance before registering. Get the user's approval before running `configure` on production: it can register or mark an OAuth resource and change instance-wide OAuth settings. `check` is read-only.
 
