@@ -6,7 +6,7 @@ license: MIT
 
 # Protect and instrument an MCP server with Clerk
 
-1. Install a `@clerk/mcp-tools` version at or above `<MIN_MCP_TOOLS_VERSION>` with the framework's packages below. Import from its framework subpath (`/express`, `/hono`, `/next`), and from `/server` in code shared between adapters.
+1. Install a `@clerk/mcp-tools` version at or above `1.1.0` with the framework's packages below. Import from its framework subpath (`/express`, `/hono`, `/next`), and from `/server` in code shared between adapters.
 2. Register the server's public URL with Clerk through the [clerk-cli MCP-server recipe](../clerk-cli/references/recipes.md#your-own-mcp-server). Use the URL it registers, path included, as `resourceUrl`.
 3. Set `CLERK_SECRET_KEY` and the publishable key in the server environment: `CLERK_PUBLISHABLE_KEY` for Express and Hono, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` for Next.js. A Next.js app that passes its keys to `clerkMiddleware()` or runs keyless passes `clerkClient: () => clerkClient()` from `@clerk/nextjs/server` in the options instead, and keeps `/mcp` in the middleware's `matcher` so that client gets the middleware's keys.
 4. Mount the metadata and MCP routes below with one shared options object, so the metadata's `resource` is the URL the MCP route checks.
