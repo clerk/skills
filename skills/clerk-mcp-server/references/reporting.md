@@ -18,11 +18,6 @@ Reports are queued after the response and sent in batches to Clerk's Backend API
 ## Fields on each report
 
 - **Clerk identity:** user, OAuth client, access-token, and organization IDs, for tokens Clerk verified. A token your own `verifyToken` verified sends none.
-- **Session hash:** a truncated SHA-256 of the `Mcp-Session-Id` header, salted with the publishable key. The raw session ID is never sent. No option turns it off, not even `identity: false`.
-- **IP address:** where the adapter can obtain it. Express uses `req.ip`, which follows the app's `trust proxy` setting. Hono uses `cf-connecting-ip` on Cloudflare Workers and the socket address under `@hono/node-server`. Next.js uses `x-real-ip` on Vercel and sends none when self-hosted. Behind a proxy whose socket address is the proxy's, or wherever the adapter finds none, pass an `ipAddress` function that returns the client's address.
-- **`User-Agent`:** up to 512 characters.
-
-Clerk discards the session hash, IP address and `User-Agent` when a report arrives and doesn't store them. Setting `ipAddress: false` or `userAgent: false` (see Options) keeps those two from leaving the server at all.
 
 Never sent: tool arguments, results, resource contents, prompt arguments, and error text.
 
@@ -30,8 +25,7 @@ Never sent: tool arguments, results, resource contents, prompt arguments, and er
 
 Pass an options object instead of `true`:
 
-- `ipAddress`: `true` (default), `false`, or `(request) => string | undefined`.
-- `userAgent`, `identity`: `false` leaves the field out. Both default to `true`.
+- `identity`: `false` leaves the Clerk identity fields out. Defaults to `true`.
 - `tools`: `(toolName) => boolean`. A tool it returns `false` for is not reported, and its auth failures are reported without its name.
 - `serverName`: overrides the server's registered name in reports.
 

@@ -127,11 +127,11 @@ Serve `authorizationServerMetadataHandler()` at `app/.well-known/oauth-authoriza
 
 `reporting` sends MCP analytics and audit-log events to Clerk. It is off by default, and the examples above leave it off.
 
-Ask the user before turning reporting on: it sends Clerk the caller's IP address, `User-Agent`, and Clerk user, organization, OAuth client, and token IDs. Clerk discards the IP address, `User-Agent` and session hash on arrival and doesn't store them. With their yes, add `reporting: true` to the shared options, or an options object to send less.
+Ask the user before turning reporting on: it sends Clerk the caller's Clerk user, organization, OAuth client, and token IDs, plus tool names and timings. With their yes, add `reporting: true` to the shared options, or an options object to send less.
 
 Until Clerk enables MCP reporting for the instance, the server logs a `Clerk warning:` that Clerk answered with status `403` and MCP analytics may not be enabled. MCP requests still succeed; leave the code as it is and tell the user reports start once Clerk enables reporting for the instance.
 
-To send less, pass `reporting: { ipAddress: false, userAgent: false, identity: false, tools: (name) => name !== 'healthcheck', serverName: 'example-production' }`; `identity: false` still sends the session hash. When the user asks what is sent, read [references/reporting.md](references/reporting.md).
+To send less, pass `reporting: { identity: false, tools: (name) => name !== 'healthcheck', serverName: 'example-production' }`. When the user asks what is sent, read [references/reporting.md](references/reporting.md).
 
 ## Migrate from deprecated APIs
 
