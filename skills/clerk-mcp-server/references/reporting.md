@@ -22,6 +22,8 @@ Reports are queued after the response and sent in batches to Clerk's Backend API
 - **IP address:** where the adapter can obtain it. Express uses `req.ip`, which follows the app's `trust proxy` setting. Hono uses `cf-connecting-ip` on Cloudflare Workers and the socket address under `@hono/node-server`. Next.js uses `x-real-ip` on Vercel and sends none when self-hosted. Behind a proxy whose socket address is the proxy's, or wherever the adapter finds none, pass an `ipAddress` function that returns the client's address.
 - **`User-Agent`:** up to 512 characters.
 
+Clerk discards the session hash, IP address and `User-Agent` when a report arrives and doesn't store them. Setting `ipAddress: false` or `userAgent: false` (see Options) keeps those two from leaving the server at all.
+
 Never sent: tool arguments, results, resource contents, prompt arguments, and error text.
 
 ## Options
