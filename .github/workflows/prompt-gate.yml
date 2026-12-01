@@ -10,14 +10,26 @@
 # changes nothing the verdict depends on reuses it at once. Tier 2 agent runs aren't per PR;
 # they run nightly from clerk/clerk-evals.
 #
-# pull_request_target gives fork PRs the AI Gateway secret, but nothing here runs PR code: the
-# reusable workflow reads the prompt files as text. The agents do act on that text, so the
-# gateway key should be dedicated and budget-capped.
+# Fork PRs don't run automatically: the agents follow the PR's prompt text while holding the
+# AI Gateway credential. They get a pending status. A maintainer reads the prompt diff, then runs
+# this workflow from the Actions tab (Run workflow) with the PR number and the head commit SHA
+# they reviewed; a newer commit fails the run. Same-repository PRs run on their own. Keep the
+# gateway key dedicated and budget-capped.
 name: Prompt gate
 
 on:
   pull_request_target:
     types: [opened, ready_for_review, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: PR number, after you've read its prompt diff
+        required: true
+        type: string
+      head-sha:
+        description: Full head commit SHA of the PR that you reviewed
+        required: true
+        type: string
 
 permissions: {}
 
@@ -25,7 +37,7 @@ jobs:
   decisions:
     concurrency:
       # A new commit cancels a running check; its result would be stale.
-      group: prompt-decision-tests-${{ github.event.pull_request.number }}
+      group: prompt-decision-tests-${{ github.event.pull_request.number || inputs.pr-number }}
       cancel-in-progress: true
     uses: clerk/clerk-evals/.github/workflows/prompt-gate.yml@main
     permissions:
@@ -35,6 +47,9 @@ jobs:
       pull-requests: write
     with:
       gate: decisions
+      pr-number: ${{ inputs.pr-number || '' }}
+      maintainer-run: ${{ github.event_name == 'workflow_dispatch' }}
+      reviewed-head-sha: ${{ inputs.head-sha || '' }}
       prompt-repo: skills
     secrets:
       VERCEL_AI_GATEWAY_API_KEY: ${{ secrets.VERCEL_AI_GATEWAY_API_KEY }}
