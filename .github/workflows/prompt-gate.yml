@@ -38,4 +38,3 @@ jobs:
       prompt-repo: skills
     secrets:
       VERCEL_AI_GATEWAY_API_KEY: ${{ secrets.VERCEL_AI_GATEWAY_API_KEY }}
-
