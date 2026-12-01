@@ -31,7 +31,7 @@ Here's what I'll do to get you set up with Clerk.
 Shall I proceed?
 ```
 
-A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it: duplicate skills are harmless.
+A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it: duplicate skills beat none.
 
 ## Install the Clerk plugin
 
