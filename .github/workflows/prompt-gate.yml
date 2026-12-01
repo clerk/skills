@@ -36,8 +36,9 @@ permissions: {}
 jobs:
   decisions:
     concurrency:
-      # A new commit cancels a running check; its result would be stale.
-      group: prompt-decision-tests-${{ github.event.pull_request.number || inputs.pr-number }}
+      # A new commit cancels a running check; its result would be stale. A maintainer's run has
+      # its own group, so it never cancels the automatic run for a newer commit.
+      group: prompt-decision-tests-${{ github.event.pull_request.number || inputs.pr-number }}-${{ github.event_name }}
       cancel-in-progress: true
     uses: clerk/clerk-evals/.github/workflows/prompt-gate.yml@main
     permissions:
@@ -52,4 +53,6 @@ jobs:
       reviewed-head-sha: ${{ inputs.head-sha || '' }}
       prompt-repo: skills
     secrets:
-      VERCEL_AI_GATEWAY_API_KEY: ${{ secrets.VERCEL_AI_GATEWAY_API_KEY }}
+      # Fork PRs never get the key; the reusable workflow leaves their check pending until a
+      # maintainer dispatches this workflow for the head commit they reviewed.
+      VERCEL_AI_GATEWAY_API_KEY: ${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.VERCEL_AI_GATEWAY_API_KEY || '' }}
