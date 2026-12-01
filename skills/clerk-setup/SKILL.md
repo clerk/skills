@@ -35,7 +35,7 @@ A yes approves every item, including the agent skills that `init` installs. Only
 
 ## Install the Clerk plugin
 
-Check this agent's installed plugins, or ask the user to check. If the Clerk plugin is installed in this agent, skip installation. If the MCP server needs sign-in, guide authentication in the agent's MCP settings (Claude Code: `/mcp` → **Authenticate**) and continue with the CLI.
+Check this agent's installed plugins, or ask the user to check. A copy of this skill or Clerk MCP tools alone don't prove the plugin is installed. If the Clerk plugin is installed in this agent, skip installation. If the MCP server needs sign-in, guide authentication in the agent's MCP settings (Claude Code: `/mcp` → **Authenticate**) and continue with the CLI.
 
 If the plugin is absent, the user's yes to the checklist approves installing it. Show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
 
