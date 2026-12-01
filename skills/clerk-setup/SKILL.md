@@ -31,7 +31,7 @@ Here's what I'll do to get you set up with Clerk.
 Shall I proceed?
 ```
 
-A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it: `init` already skips skills this agent has.
+A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it: duplicate skills are harmless.
 
 ## Install the Clerk plugin
 
@@ -121,7 +121,7 @@ For a project that does not already use Clerk, run from the project root:
 npx -y clerk@latest init
 ```
 
-`init` detects the framework and package manager, installs the SDK, and configures the app. It also installs any of Clerk's agent skills this agent doesn't already have. Don't pass `--framework` or `--pm` unless asked, even without a lockfile; add `--app <application_id>` only when the user selected an application above.
+`init` detects the framework and package manager, installs the SDK, and configures the app. It also installs any of Clerk's agent skills it doesn't find for this agent. Don't pass `--framework` or `--pm` unless asked, even without a lockfile; add `--app <application_id>` only when the user selected an application above.
 
 ## Step 1b: Empty directory
 
