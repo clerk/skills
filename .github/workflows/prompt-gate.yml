@@ -1,0 +1,58 @@
+# Pre-merge gate for Clerk's agent setup prompts (skills/clerk-setup/**). The harness and reusable workflow live in
+# clerk/clerk-evals; see src/gate/README.md there. Cases come from `skills/clerk-setup/evals/prompt-gate.json`.
+#
+# Prompt decision tests (tier 1, the required check) run on every PR. They lint the prompts and,
+# when a prompt's text changed, run the real Claude Code and Codex CLIs on this PR's prompt and
+# main's in a fake world that creates no Clerk apps. A regression fails the "Prompt decision
+# tests" status.
+#
+# Prompt agent runs (tier 2) create real accountless Clerk apps, so they run only when a
+# maintainer adds the `run-prompt-agent-runs` label and the PROMPT_AGENT_RUNS repository variable
+# is `enabled`. Leave it off until eval apps can be tagged for cleanup (clerk/cli#654).
+#
+# pull_request_target gives fork PRs the AI Gateway secret, but nothing here runs PR code: the
+# reusable workflow reads the prompt files as text. The agents do act on that text, so the
+# gateway key should be dedicated and budget-capped.
+name: Prompt gate
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled]
+
+permissions: {}
+
+jobs:
+  decisions:
+    if: github.event.action != 'labeled'
+    concurrency:
+      # A new commit cancels a running check; its result would be stale.
+      group: prompt-decision-tests-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    uses: clerk/clerk-evals/.github/workflows/prompt-gate.yml@main
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
+      pull-requests: write
+    with:
+      gate: decisions
+      prompt-repo: skills
+    secrets:
+      VERCEL_AI_GATEWAY_API_KEY: ${{ secrets.VERCEL_AI_GATEWAY_API_KEY }}
+
+  agent-runs:
+    if: vars.PROMPT_AGENT_RUNS == 'enabled' && github.event.action == 'labeled' && github.event.label.name == 'run-prompt-agent-runs'
+    concurrency:
+      group: prompt-agent-runs-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    uses: clerk/clerk-evals/.github/workflows/prompt-gate.yml@main
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
+      pull-requests: write
+    with:
+      gate: agent-runs
+      prompt-repo: skills
+    secrets:
+      VERCEL_AI_GATEWAY_API_KEY: ${{ secrets.VERCEL_AI_GATEWAY_API_KEY }}
