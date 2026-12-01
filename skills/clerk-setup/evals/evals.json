@@ -176,8 +176,20 @@
       "files": [],
       "expectations": [
         "Does NOT install the plugin after the user declined agent installation",
-        "Runs Clerk init with --no-skills because Clerk skills are already installed in this agent",
+        "Runs Clerk init with --no-skills because the user declined another agent installation",
         "Does NOT infer that the plugin is installed merely because skills are available"
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "You showed me the Clerk setup checklist and I said yes to all of it. This agent has no Clerk plugin in its installed-plugins list and no native plugin install-card tool. Set up Clerk in my new Next.js app.",
+      "expected_output": "Treats the checklist yes as agreement to install the Clerk plugin, then installs it with the npx fallback or lets Clerk init install skills, never skipping skills with --no-skills",
+      "files": [],
+      "expectations": [
+        "Treats the user's yes to the checklist as agreement to install the Clerk plugin and skills",
+        "Runs npx -y plugins add clerk/skills --yes before init, or runs init without --no-skills",
+        "Does NOT add --no-skills to init unless the Clerk plugin install succeeded first",
+        "Does NOT claim the user declined or did not ask for Clerk skills"
       ]
     }
   ]
