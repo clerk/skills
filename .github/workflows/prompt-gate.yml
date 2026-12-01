@@ -6,9 +6,9 @@
 # main's in a fake world that creates no Clerk apps. A regression fails the "Prompt decision
 # tests" status.
 #
-# Prompt agent runs (tier 2) create real accountless Clerk apps, so they run only when a
-# maintainer adds the `run-prompt-agent-runs` label and the PROMPT_AGENT_RUNS repository variable
-# is `enabled`. Leave it off until eval apps can be tagged for cleanup (clerk/cli#654).
+# Drafts get a pending status and run when marked ready for review. A later commit that
+# changes nothing the verdict depends on reuses it at once. Tier 2 agent runs aren't per PR;
+# they run nightly from clerk/clerk-evals.
 #
 # pull_request_target gives fork PRs the AI Gateway secret, but nothing here runs PR code: the
 # reusable workflow reads the prompt files as text. The agents do act on that text, so the
@@ -17,13 +17,12 @@ name: Prompt gate
 
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, labeled]
+    types: [opened, ready_for_review, synchronize, reopened]
 
 permissions: {}
 
 jobs:
   decisions:
-    if: github.event.action != 'labeled'
     concurrency:
       # A new commit cancels a running check; its result would be stale.
       group: prompt-decision-tests-${{ github.event.pull_request.number }}
@@ -40,19 +39,3 @@ jobs:
     secrets:
       VERCEL_AI_GATEWAY_API_KEY: ${{ secrets.VERCEL_AI_GATEWAY_API_KEY }}
 
-  agent-runs:
-    if: vars.PROMPT_AGENT_RUNS == 'enabled' && github.event.action == 'labeled' && github.event.label.name == 'run-prompt-agent-runs'
-    concurrency:
-      group: prompt-agent-runs-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    uses: clerk/clerk-evals/.github/workflows/prompt-gate.yml@main
-    permissions:
-      contents: read
-      actions: read
-      statuses: write
-      pull-requests: write
-    with:
-      gate: agent-runs
-      prompt-repo: skills
-    secrets:
-      VERCEL_AI_GATEWAY_API_KEY: ${{ secrets.VERCEL_AI_GATEWAY_API_KEY }}
