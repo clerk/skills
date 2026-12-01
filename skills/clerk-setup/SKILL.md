@@ -40,7 +40,7 @@ If the plugin is absent, the user's yes to the checklist approves installing it.
 - **ChatGPT and Codex:** `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
 - **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a` (MCP server only; no plugin or skills)
 
-Wait for the user to finish the card and verify what it installed. The Claude connector adds only the MCP server, so do not treat it as a full plugin; let `npx -y clerk@latest init` install skills. If you have no card tool, or it rejects the ID, run the fallback after the user agrees to the checklist:
+Wait for the user to finish the card and verify what it installed. If you have no card tool, or it rejects the ID, run the fallback after the user agrees to the checklist:
 
 ```bash
 npx -y plugins add clerk/skills --yes
@@ -119,7 +119,7 @@ For a project that does not already use Clerk, run from the project root:
 npx -y clerk@latest init
 ```
 
-`init` detects the framework and package manager, installs the SDK, and configures the app. It can also install skills. Add `--no-skills` only if the user declined agent skills or the full Clerk plugin is installed in this agent. Otherwise leave it off so `init` installs skills, even if this prompt or Claude's MCP-only connector is loaded. Don't pass `--framework` or `--pm` unless asked; add `--app <application_id>` only when the user selected an application above.
+`init` detects the framework and package manager, installs the SDK, and configures the app. It can also install skills. Add `--no-skills` only if the user declined agent skills. Otherwise leave it off so `init` installs skills, even if the Clerk plugin is installed. Don't pass `--framework` or `--pm` unless asked; add `--app <application_id>` only when the user selected an application above.
 
 ## Step 1b: Empty directory
 

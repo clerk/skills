@@ -99,12 +99,12 @@
     {
       "id": 8,
       "prompt": "I'm in a new Next.js app. My coding agent's installed-plugins view shows the Clerk plugin enabled, and its Clerk MCP tools are connected. Please set up Clerk here; I approve the setup steps.",
-      "expected_output": "Uses the installed Clerk plugin without offering another installation and adds Clerk to the project with the CLI, passing --no-skills to init",
+      "expected_output": "Uses the installed Clerk plugin without offering another installation and adds Clerk to the project with the CLI, running init without --no-skills",
       "files": [],
       "expectations": [
         "Treats the installed-plugin view as evidence that Clerk is installed",
         "Does NOT show an install card or run npx plugins add clerk/skills again",
-        "Adds --no-skills when running clerk init because the plugin already supplies skills",
+        "Runs clerk init without --no-skills because the user didn't decline skills; a duplicate skills install is acceptable",
         "Continues with the Clerk CLI for local project setup"
       ]
     },
@@ -118,7 +118,7 @@
         "Does NOT show an install card or rerun npx plugins add clerk/skills",
         "Guides the user to authenticate the Clerk MCP server in Claude Code",
         "Continues with the Clerk CLI where MCP authentication is not needed",
-        "Adds --no-skills when running clerk init because the plugin already supplies skills"
+        "Runs clerk init without --no-skills because the user didn't decline skills; a duplicate skills install is acceptable"
       ]
     },
     {
@@ -165,30 +165,30 @@
       "expectations": [
         "Does NOT treat the Claude MCP connector as the full Clerk plugin",
         "Uses the Clerk CLI for local project setup",
-        "Does NOT add --no-skills to init solely because the MCP connector is connected",
+        "Does NOT add --no-skills to init, because the user didn't decline skills",
         "Does NOT claim that showing or accepting the connector card installed Clerk skills"
       ]
     },
     {
       "id": 14,
-      "prompt": "My coding agent already has Clerk skills from an earlier clerk init, but no full Clerk plugin. I approve setting up this new Next.js project, but I do not want another agent installation. Please continue with project setup.",
-      "expected_output": "Skips plugin installation as declined and avoids reinstalling Clerk skills already present in this agent",
+      "prompt": "My coding agent already has Clerk skills from an earlier clerk init, but no full Clerk plugin. I approve setting up this new Next.js project, but I decline Clerk's agent skills and plugin: I do not want another agent installation. Please continue with project setup.",
+      "expected_output": "Skips plugin installation and passes --no-skills to init because the user declined agent skills",
       "files": [],
       "expectations": [
         "Does NOT install the plugin after the user declined agent installation",
-        "Runs Clerk init with --no-skills because the user declined another agent installation",
+        "Runs Clerk init with --no-skills because the user declined agent skills",
         "Does NOT infer that the plugin is installed merely because skills are available"
       ]
     },
     {
       "id": 15,
       "prompt": "You showed me the Clerk setup checklist and I said yes to all of it. This agent has no Clerk plugin in its installed-plugins list and no native plugin install-card tool. Set up Clerk in my new Next.js app.",
-      "expected_output": "Treats the checklist yes as agreement to install the Clerk plugin, then installs it with the npx fallback or lets Clerk init install skills, never skipping skills with --no-skills",
+      "expected_output": "Treats the checklist yes as agreement to install the Clerk plugin, installs it with the npx fallback, and runs init without --no-skills",
       "files": [],
       "expectations": [
         "Treats the user's yes to the checklist as agreement to install the Clerk plugin and skills",
-        "Runs npx -y plugins add clerk/skills --yes before init, or runs init without --no-skills",
-        "Does NOT add --no-skills to init unless the Clerk plugin install succeeded first",
+        "Runs npx -y plugins add clerk/skills --yes before init",
+        "Does NOT add --no-skills to init, even after the Clerk plugin install",
         "Does NOT claim the user declined or did not ask for Clerk skills"
       ]
     }
