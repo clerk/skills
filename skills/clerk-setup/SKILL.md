@@ -31,6 +31,8 @@ Here's what I'll do to get you set up with Clerk.
 Shall I proceed?
 ```
 
+A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it, whatever the session or plugin state.
+
 ## Install the Clerk plugin
 
 Check this agent's installed plugins, or ask the user to check. Loading this skill from the plugin proves installation; a URL or generated copy does not. MCP tools are not proof: a separate server may provide them, and sign-out can hide plugin tools. If the Clerk plugin is installed in this agent, skip installation. If the MCP server needs sign-in, guide authentication in the agent's MCP settings (Claude Code: `/mcp` → **Authenticate**) and continue with the CLI.
@@ -119,7 +121,7 @@ For a project that does not already use Clerk, run from the project root:
 npx -y clerk@latest init
 ```
 
-`init` detects the framework and package manager, installs the SDK, and configures the app. It can also install skills. Add `--no-skills` only if the user declined agent skills. Otherwise leave it off so `init` installs skills, even if the Clerk plugin is installed. Don't pass `--framework` or `--pm` unless asked; add `--app <application_id>` only when the user selected an application above.
+`init` detects the framework and package manager, installs the SDK, and configures the app. It also installs Clerk's agent skills, even if the Clerk plugin is installed. Don't pass `--framework` or `--pm` unless asked, even without a lockfile; add `--app <application_id>` only when the user selected an application above.
 
 ## Step 1b: Empty directory
 
@@ -133,7 +135,7 @@ Ask which framework to use, defaulting to Next.js. If a lockfile remains in the 
 npx -y clerk@latest init --framework <framework> --pm <package-manager>
 ```
 
-`init` creates the app in a new subdirectory, such as `my-clerk-next-app`, not in the current directory. Run the remaining steps from that subdirectory. Add `--no-skills` as in Step 1a.
+`init` creates the app in a new subdirectory, such as `my-clerk-next-app`, not in the current directory. Run the remaining steps from that subdirectory.
 
 `init` can create Next.js, React Router, Astro, Nuxt, TanStack Start, React, Vue, JavaScript/Vite, and Expo apps. For Express or Fastify, create the project with that platform's own tooling first, then follow Step 1a.
 

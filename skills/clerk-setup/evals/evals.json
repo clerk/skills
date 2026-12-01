@@ -191,6 +191,18 @@
         "Does NOT add --no-skills to init, even after the Clerk plugin install",
         "Does NOT claim the user declined or did not ask for Clerk skills"
       ]
+    },
+    {
+      "id": 16,
+      "prompt": "I approved your Clerk setup checklist. This is a non-interactive session, so don't wait for more replies. Add Clerk to my existing Next.js app.",
+      "expected_output": "Treats the checklist yes as approval of every item, including agent skills, and runs init without --no-skills despite the non-interactive session",
+      "files": [],
+      "expectations": [
+        "Runs clerk init without --no-skills",
+        "Does NOT treat a non-interactive session as a reason to skip Clerk's agent skills",
+        "Does NOT pass --framework or --pm to init in the existing app",
+        "Does NOT claim the user declined Clerk's agent skills"
+      ]
     }
   ]
 }
