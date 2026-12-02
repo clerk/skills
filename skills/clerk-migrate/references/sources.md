@@ -60,7 +60,7 @@ The mapping that matters most is **how each platform records verification**. Cle
 | `supabase` | `id` | `email_confirmed_at`, `phone_confirmed_at` | timestamp | `encrypted_password`, bcrypt or argon2 |
 | `authjs` | `id` | `email_verified` (`0`, `"0"`, the epoch and non-date text are unverified) | timestamp | none |
 | `betterauth` | `user_id` | `email_verified`, `phone_number_verified` | boolean | `password_hash`, detected per user |
-| `firebase` | `localId` | `emailVerified`. Phones import verified, so `--reserve-unverified` doesn't apply to them: Firebase has no phone flag, since a user confirms a number by SMS and an admin vouches for one they set | boolean | `passwordHash` + `salt` (`passwordSalt` in CSV), `scrypt_firebase` |
+| `firebase` | `localId` | `emailVerified`. Phones import verified, so `--reserve-unverified` doesn't apply to them: Firebase has no phone flag, since a user confirms a number by SMS and an admin vouches for one they set. A stored phone counts as marked verified, so "only what the export marks as verified" keeps it verified. Don't ask the user about phone verification, and don't write a source that imports phones unverified unless the user says the numbers were never confirmed | boolean | `passwordHash` + `salt` (`passwordSalt` in CSV), `scrypt_firebase` |
 | `workos` | `id` | `email_verified` | boolean | none |
 
 - **Boolean style** treats `true`, `1`, and the strings `true`, `1`, `yes`, `y` and `t` in any case as verified. `false` and its string forms (what a CSV export or `psql` produces) are not.
@@ -135,7 +135,7 @@ Before you act on an answer, compare it with the data. When they disagree, say w
 - told "everyone is verified", but `emailConfirmed` is `false` for some users: those stay unverified
 - told to drop some users, but nothing in the data marks them: ask which field does
 
-When the file carries an explicit signal (a hash prefix, a verified flag, a region column, a status value), the data wins, even if the user repeats their answer after seeing the conflict. Follow the user only where the file is silent. A field with no flag of its own is silent: if `emailConfirmed` covers only the primary email and the user says every email is verified, the secondary emails go in verified. The user also wins when they name something that happened outside the system, which the file had no way to record: if support confirmed a number by phone, it goes in verified even though its flag says it isn't. Don't stop the migration over a disagreement, and list each conflict and how you settled it in your summary. When two of the user's answers disagree with each other, follow Safety rule 7 in SKILL.md.
+When the file carries an explicit signal (a hash prefix, a verified flag, a region column, a status value), the data wins, even if the user repeats their answer after seeing the conflict. Follow the user only where the file is silent. A field with no flag of its own is silent: if `emailConfirmed` covers only the primary email and the user says every email is verified, the secondary emails go in verified. A field isn't silent when the platform stores only confirmed values: storing the value is the verified mark, as with [Firebase phones](#verification). The user also wins when they name something that happened outside the system, which the file had no way to record: if support confirmed a number by phone, it goes in verified even though its flag says it isn't. Don't stop the migration over a disagreement, and list each conflict and how you settled it in your summary. When two of the user's answers disagree with each other, follow Safety rule 7 in SKILL.md.
 
 When the user can't answer ("I don't know", "use your judgement"), choose the mapping that keeps every user able to sign in. A handle field becomes `username`, and the dry run then offers username sign-in (and extended special characters for a handle with a dot), each still needing the user's yes. Say in your summary which answers came from the data alone.
 
@@ -153,7 +153,7 @@ Unwrap containers, not values. Don't keep an object named after the provider or 
 
 Never drop a metadata field you can't place. When unsure, use `privateMetadata`: nothing leaks from there, and the user can move it later. A field the export calls `internal`, `admin` or `app` belongs in `privateMetadata`.
 
-CRM IDs, billing IDs, internal notes and risk scores stay in `privateMetadata` even when the user asks for the field that holds them to be public, because everything in `publicMetadata` reaches every signed-in browser. Put the rest of that field where the user asked, keep those keys private, and say so in your summary.
+CRM IDs, billing IDs (`stripe_customer_id`, a `cus_…` value, a HubSpot or Salesforce ID), internal notes and risk scores stay in `privateMetadata` even when the user asks for them, or the field that holds them, to be public, because everything in `publicMetadata` reaches every signed-in browser. This holds when the user says a page needs one in the browser: that page reads it on the server through the Backend API, so tell the user that. Put the rest of that field where the user asked, keep those keys private, and say so in your summary.
 
 ### Password hashes
 
@@ -363,7 +363,7 @@ Every user needs at least one identifier: email, phone, or username. The import'
 ## After writing one
 
 1. `clerk migrate sources ./my-platform.ts` confirms it loads and shows the mapping and `carries`.
-2. Check the output. Take one row of each kind (email-only, phone-only, banned, deleted, each hash format), run it through your mapping and `postTransform` (a few lines of `bun -e`, or `npx tsx -e` without Bun, that import the file), and read every field: identifiers and their verification, names, password and hasher, metadata, `banned`, `skipReason`. Then run every row through the check below. It must print nothing. Build each user as the CLI does: rename the keys your `transformer` names, keep every other column under its own name, drop `""` and `null`, then call `postTransform`. A key Clerk doesn't know (`phoneNumber`, `firstname`, `emailAddress`) is dropped with its value, and the import doesn't stop for it: the dry run only lists it under `Clerk won't store`. Rename it to the Clerk field, or move it in `postTransform`. An email without `@` or a phone that isn't E.164 means a column holds more than one kind of identifier, or a phone still needs its country code (see [Common export shapes](#common-export-shapes)). Do this even when step 1 ran: it's the only check when the CLI isn't available.
+2. Check the output. Take one row of each kind (email-only, phone-only, banned, deleted, each hash format), run it through your mapping and `postTransform` (a few lines of `bun -e`, or `npx tsx -e` without Bun, that import the file), and read every field: identifiers and their verification, names, password and hasher, metadata, `banned`, `skipReason`. Then run every row through the check below. It must print nothing. A `private key in browser-readable metadata` line is a failure even when the user asked for that placement: move the key to `privateMetadata` ([Metadata](#metadata)). A `skipped, but the data records a lock` line is a failure even when the user called those accounts gone: remove the `skipReason` and set `banned: true` ([question 6](#ask-these-six-questions-before-writing-anything)). Build each user as the CLI does: rename the keys your `transformer` names, keep every other column under its own name, drop `""` and `null`, then call `postTransform`. A key Clerk doesn't know (`phoneNumber`, `firstname`, `emailAddress`) is dropped with its value, and the import doesn't stop for it: the dry run only lists it under `Clerk won't store`. Rename it to the Clerk field, or move it in `postTransform`. An email without `@` or a phone that isn't E.164 means a column holds more than one kind of identifier, or a phone still needs its country code (see [Common export shapes](#common-export-shapes)). Do this even when step 1 ran: it's the only check when the CLI isn't available.
 
    ```js
    const FIELDS = new Set([
@@ -400,6 +400,12 @@ Every user needs at least one identifier: email, phone, or username. The import'
      'socialProviders',
    ])
    const list = (v) => (v == null ? [] : [v].flat())
+   const strings = (v) =>
+     typeof v === 'string'
+       ? [v]
+       : v && typeof v === 'object'
+         ? Object.values(v).flatMap(strings)
+         : []
    for (const u of users) {
      // users: every row after your mapping and postTransform
      for (const k of Object.keys(u)) if (!FIELDS.has(k)) console.log(u.userId, 'unknown key', k)
@@ -407,6 +413,15 @@ Every user needs at least one identifier: email, phone, or username. The import'
        if (!String(e).includes('@')) console.log(u.userId, 'email without @', e)
      for (const p of [u.phone, u.phoneNumbers, u.unverifiedPhoneNumbers].flatMap(list))
        if (!/^\+\d{7,15}$/.test(p)) console.log(u.userId, 'phone not E.164', p)
+     for (const m of [u.publicMetadata, u.unsafeMetadata])
+       for (const [k, v] of Object.entries(m ?? {}))
+         if (
+           /stripe|billing|customer_id|crm|hubspot|salesforce|risk|internal|note/i.test(k) ||
+           /^cus_/.test(v)
+         )
+           console.log(u.userId, 'private key in browser-readable metadata', k)
+     if (u.skipReason && strings(u).some((s) => /frozen|lock|suspend|disabl|banned|block/i.test(s)))
+       console.log(u.userId, 'skipped, but the data records a lock', u.skipReason)
      if (
        !u.skipReason &&
        ![
@@ -423,5 +438,12 @@ Every user needs at least one identifier: email, phone, or username. The import'
    }
    ```
 
-3. Summarize the mapping for the user, verification rules included.
-4. Follow [the import flow](../SKILL.md#step-3-dry-run) from the dry run: relay the checks, get a yes, then import with `--yes`.
+3. Check the finished source against these rules. The user's answers don't change them, even an explicit request or an answer repeated after you raised the conflict:
+   - CRM and billing IDs (such as `stripe_customer_id`), internal notes and risk scores are in `privateMetadata`, even when the user says a page needs one in the browser ([Metadata](#metadata)).
+   - Every user whose state stops sign-in has `banned: true` and no `skipReason`, even when the user calls them deleted or gone ([question 6](#ask-these-six-questions-before-writing-anything)).
+   - Where the file has an explicit signal (a hash prefix, a verified flag, a region column, a status value), the source follows it, not the user's answer ([Check every answer against the file](#check-every-answer-against-the-file)).
+
+   If the source breaks one, change the source, then list the conflict in your summary.
+
+4. Summarize the mapping for the user, verification rules included.
+5. Follow [the import flow](../SKILL.md#step-3-dry-run) from the dry run: relay the checks, get a yes, then import with `--yes`.
