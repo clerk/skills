@@ -108,8 +108,10 @@ Two limits to state up front:
 ```sh
 clerk migrate export workos --api-key sk_…
 clerk migrate export workos --api-key sk_… --password-hashes ./workos-password-hashes.csv
-clerk migrate export workos --api-key sk_… --with-identities
+clerk migrate export workos --api-key sk_… --password-hashes ./workos-password-hashes.csv --with-identities
 ```
+
+Pass every flag in one export. Each export is a new run and reuses nothing from an earlier one, so an export with `--with-identities` alone has no hashes, and importing it drops every password.
 
 Needs the secret API key — the one starting `sk_`, from the WorkOS dashboard under **API Keys**. WorkOS is API-only, so there is no `--db-url` option. Pagination is cursor-based, so unlike Auth0 there is no user ceiling.
 
