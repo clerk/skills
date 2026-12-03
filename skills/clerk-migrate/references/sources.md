@@ -29,7 +29,7 @@ Three traps:
 
 - **A Firebase CSV export has no header row.** A CSV that opens with `user123,a@b.com,true,…` is Firebase. The source supplies the headers.
 - **Auth0 and Better Auth both use `user_id`.** Auth0's contains a `|` (`auth0|abc123`). Better Auth's is a bare UUID.
-- **WorkOS and Clerk both use `user_…` IDs.** A Clerk export carries `primary_email_address` and `password_digest`. A WorkOS export has a flat `email`, and a `password_hash` only when it was exported with `--password-hashes`.
+- **WorkOS and Clerk both use `user_…` IDs.** A Clerk export carries `primary_email_address` and `password_digest`. A WorkOS export has a flat `email`.
 
 ## What the built-ins carry
 
@@ -178,7 +178,7 @@ Work out the format from the digests, then set `passwordHasher`. "As-is" means t
 | `U$P$…` (Drupal 7, users carried over from Drupal 6) | `md5_phpass`: remove the leading `U` |
 | `{SSHA}…` (LDAP) | `ldap_ssha`, as-is |
 | `scrypt:<N>:<r>:<p>$<salt>$<hex key>` (Werkzeug, Flask) | `scrypt_werkzeug`, as-is |
-| `$pbkdf2$i=<iterations>,d=<digest>$<salt>$<key>` (WorkOS) | use the built-in `workos` source with `export workos --password-hashes`, which rewrites it for `pbkdf2_sha256`, `pbkdf2_sha512_hex` or `pbkdf2_sha1` |
+| `$pbkdf2$i=<iterations>,d=<digest>$<salt>$<key>` (WorkOS) | use the built-in `workos` source via `export workos --password-hashes` |
 | Firebase scrypt | `scrypt_firebase`: use the built-in `firebase` source, which builds the digest |
 | 32 hex characters, no salt | `md5`, as-is. Ask first: a salt stored in another column makes a salted hash look the same |
 | 64 hex characters, no salt | `sha256`, as-is. Ask first, as for `md5` |
