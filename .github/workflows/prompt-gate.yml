@@ -1,0 +1,58 @@
+# Pre-merge gate for Clerk's agent setup prompts (skills/clerk-setup/**). The harness and reusable workflow live in
+# clerk/clerk-evals; see src/gate/README.md there. Cases come from `skills/clerk-setup/evals/prompt-gate.json`.
+#
+# Prompt decision tests (tier 1, the required check) run on every PR. They lint the prompts and,
+# when a prompt's text changed, run the real Claude Code and Codex CLIs on this PR's prompt and
+# main's in a fake world that creates no Clerk apps. A regression fails the "Prompt decision
+# tests" status.
+#
+# Drafts get a pending status and run when marked ready for review. A later commit that
+# changes nothing the verdict depends on reuses it at once. Tier 2 agent runs aren't per PR;
+# they run nightly from clerk/clerk-evals.
+#
+# Fork PRs don't run automatically: the agents follow the PR's prompt text while holding the
+# AI Gateway credential. They get a pending status. A maintainer reads the prompt diff, then runs
+# this workflow from the Actions tab (Run workflow) with the PR number and the head commit SHA
+# they reviewed; a newer commit fails the run. Same-repository PRs run on their own. Keep the
+# gateway key dedicated and budget-capped.
+name: Prompt gate
+
+on:
+  pull_request_target:
+    types: [opened, ready_for_review, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: PR number, after you've read its prompt diff
+        required: true
+        type: string
+      head-sha:
+        description: Full head commit SHA of the PR that you reviewed
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  decisions:
+    concurrency:
+      # A new commit cancels a running check; its result would be stale. A maintainer's run has
+      # its own group, so it never cancels the automatic run for a newer commit.
+      group: prompt-decision-tests-${{ github.event.pull_request.number || inputs.pr-number }}-${{ github.event_name }}
+      cancel-in-progress: true
+    uses: clerk/clerk-evals/.github/workflows/prompt-gate.yml@main
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
+      pull-requests: write
+    with:
+      gate: decisions
+      pr-number: ${{ inputs.pr-number || '' }}
+      maintainer-run: ${{ github.event_name == 'workflow_dispatch' }}
+      reviewed-head-sha: ${{ inputs.head-sha || '' }}
+      prompt-repo: skills
+    secrets:
+      # Fork PRs never get the key; the reusable workflow leaves their check pending until a
+      # maintainer dispatches this workflow for the head commit they reviewed.
+      VERCEL_AI_GATEWAY_API_KEY: ${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.VERCEL_AI_GATEWAY_API_KEY || '' }}

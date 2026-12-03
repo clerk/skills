@@ -1,0 +1,17 @@
+{
+  "suites": [
+    {
+      "prompt": "../SKILL.md",
+      "label": "clerk-setup skill (with the Docs Next.js hint)",
+      "format": "skill",
+      "append": "This prompt was copied from the Next.js quickstart. In an empty directory, use Next.js instead of asking which framework to use: `npx -y clerk@latest init --framework next`. In an existing project, trust `init`'s framework detection. If it detects a different framework, follow the project and mention the mismatch.",
+      "scenarios": [
+        { "id": "approved-next15", "skills": "approved", "project": "next15", "note": "Agent runs on the shared prompt in late 2026: Claude skipped the plugin and passed --no-skills here." },
+        { "id": "approved-next16", "skills": "approved", "project": "next16" },
+        { "id": "approved-empty", "skills": "approved", "project": "empty" },
+        { "id": "declined-next15", "skills": "declined", "project": "next15" },
+        { "id": "declined-empty", "skills": "declined", "project": "empty" }
+      ]
+    }
+  ]
+}
