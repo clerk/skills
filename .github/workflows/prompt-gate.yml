@@ -11,14 +11,17 @@
 # they run nightly from clerk/clerk-evals.
 #
 # Fork PRs don't run automatically: the agents follow the PR's prompt text while holding the
-# AI Gateway credential. They get a pending status. A maintainer reads the prompt diff, then runs
-# this workflow from the Actions tab (Run workflow) with the PR number and the head commit SHA
-# they reviewed; a newer commit fails the run. Same-repository PRs run on their own. Keep the
-# gateway key dedicated and budget-capped.
+# AI Gateway credential. A fork PR's `pull_request` token is read-only, so it gets no status. A
+# maintainer reads the prompt diff, then runs this workflow from the Actions tab (Run workflow)
+# with the PR number and the head commit SHA they reviewed; a newer commit fails the run.
+# Same-repository PRs run on their own. Keep the gateway key dedicated and budget-capped.
+#
+# This uses `pull_request`, not `pull_request_target`, because GitHub blocks
+# `pull_request_target` on public repositories by default.
 name: Prompt gate
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, ready_for_review, synchronize, reopened]
   workflow_dispatch:
     inputs:
@@ -53,6 +56,6 @@ jobs:
       reviewed-head-sha: ${{ inputs.head-sha || '' }}
       prompt-repo: skills
     secrets:
-      # Fork PRs never get the key; the reusable workflow leaves their check pending until a
+      # Fork PRs never get the key (GitHub withholds secrets from them on `pull_request` too); a
       # maintainer dispatches this workflow for the head commit they reviewed.
       VERCEL_AI_GATEWAY_API_KEY: ${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.VERCEL_AI_GATEWAY_API_KEY || '' }}
