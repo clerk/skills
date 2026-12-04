@@ -61,7 +61,7 @@ The mapping that matters most is **how each platform records verification**. Cle
 | `authjs` | `id` | `email_verified` (`0`, `"0"`, the epoch and non-date text are unverified) | timestamp | none |
 | `betterauth` | `user_id` | `email_verified`, `phone_number_verified` | boolean | `password_hash`, detected per user |
 | `firebase` | `localId` | `emailVerified`. Phones import verified, so `--reserve-unverified` doesn't apply to them: Firebase has no phone flag, since a user confirms a number by SMS and an admin vouches for one they set | boolean | `passwordHash` + `salt` (`passwordSalt` in CSV), `scrypt_firebase` |
-| `workos` | `id` | `email_verified` | boolean | none |
+| `workos` | `id` | `email_verified` | boolean | `password_hash`, detected per user (only with `--password-hashes`) |
 
 - **Boolean style** treats `true`, `1`, and the strings `true`, `1`, `yes`, `y` and `t` in any case as verified. `false` and its string forms (what a CSV export or `psql` produces) are not.
 - **Timestamp style** treats any number, and any string other than `""`, `null`, `nil`, `undefined` or `\N` (in any case), as verified. For `authjs`, `0` (the epoch) and a value that isn't a date are unverified too.
@@ -178,7 +178,7 @@ Work out the format from the digests, then set `passwordHasher`. "As-is" means t
 | `U$P$…` (Drupal 7, users carried over from Drupal 6) | `md5_phpass`: remove the leading `U` |
 | `{SSHA}…` (LDAP) | `ldap_ssha`, as-is |
 | `scrypt:<N>:<r>:<p>$<salt>$<hex key>` (Werkzeug, Flask) | `scrypt_werkzeug`, as-is |
-| `$pbkdf2$i=<iterations>,d=<digest>$<salt>$<key>` (WorkOS) | use the built-in `workos` source via `export workos --password-hashes` |
+| `$pbkdf2$i=<iterations>,d=sha256$<salt>$<key>`, or `d=sha512` (WorkOS) | use the built-in `workos` source via `export workos --password-hashes`. Other digests reset |
 | Firebase scrypt | `scrypt_firebase`: use the built-in `firebase` source, which builds the digest |
 | 32 hex characters, no salt | `md5`, as-is. Ask first: a salt stored in another column makes a salted hash look the same |
 | 64 hex characters, no salt | `sha256`, as-is. Ask first, as for `md5` |
