@@ -21,7 +21,7 @@ A file `clerk migrate export` did not write needs `--source`. Read the first use
 | `auth0` | `user_id` in `provider\|id` form, `email_verified` (boolean), `phone_number`, `phone_verified`, `user_metadata`, `app_metadata`, `given_name`, `family_name` |
 | `firebase` | `localId`, `passwordHash`, `salt` (JSON) or `passwordSalt` (CSV), `displayName`, `phoneNumber`, `disabled` |
 | `clerk` | `primary_email_address`, `verified_email_addresses`, `password_digest`, `password_hasher`, `primary_phone_number` |
-| `workos` | `id` starting `user_`, `email`, `email_verified` (boolean), `first_name`, `last_name`, `metadata`, sometimes `identities`; no password, phone, or username |
+| `workos` | `id` starting `user_`, `email`, `email_verified` (boolean), `first_name`, `last_name`, `metadata`, sometimes `identities` and `password_hash`; no phone or username |
 | `betterauth` | `user_id` (UUID), `email_verified` (boolean), `password_hash`, `phone_number`, `phone_number_verified`, `display_username` |
 | `authjs` | `email_verified`, `name`, `id`, `email`; minimal, and similar to some custom exports |
 
@@ -29,7 +29,7 @@ Three traps:
 
 - **A Firebase CSV export has no header row.** A CSV that opens with `user123,a@b.com,true,…` is Firebase. The source supplies the headers.
 - **Auth0 and Better Auth both use `user_id`.** Auth0's contains a `|` (`auth0|abc123`). Better Auth's is a bare UUID.
-- **WorkOS and Clerk both use `user_…` IDs.** A Clerk export carries `primary_email_address` and `password_digest`. A WorkOS export has a flat `email` and nothing password-shaped.
+- **WorkOS and Clerk both use `user_…` IDs.** A Clerk export carries `primary_email_address` and `password_digest`. A WorkOS export has a flat `email`.
 
 ## What the built-ins carry
 
@@ -41,7 +41,7 @@ Three traps:
 | `betterauth` | yes       | no      | no       |
 | `firebase`   | yes       | no      | no       |
 | `supabase`   | yes       | no      | partial  |
-| `workos`     | no        | no      | yes      |
+| `workos`     | partial   | no      | yes      |
 
 Run `clerk migrate sources <key>` for the note behind each level and where every field lands. Summarize the relevant rows for the user before importing.
 
@@ -61,7 +61,7 @@ The mapping that matters most is **how each platform records verification**. Cle
 | `authjs` | `id` | `email_verified` (`0`, `"0"`, the epoch and non-date text are unverified) | timestamp | none |
 | `betterauth` | `user_id` | `email_verified`, `phone_number_verified` | boolean | `password_hash`, detected per user |
 | `firebase` | `localId` | `emailVerified`. Phones import verified, so `--reserve-unverified` doesn't apply to them: Firebase has no phone flag, since a user confirms a number by SMS and an admin vouches for one they set | boolean | `passwordHash` + `salt` (`passwordSalt` in CSV), `scrypt_firebase` |
-| `workos` | `id` | `email_verified` | boolean | none |
+| `workos` | `id` | `email_verified` | boolean | `password_hash`, detected per user (only with `--password-hashes`) |
 
 - **Boolean style** treats `true`, `1`, and the strings `true`, `1`, `yes`, `y` and `t` in any case as verified. `false` and its string forms (what a CSV export or `psql` produces) are not.
 - **Timestamp style** treats any number, and any string other than `""`, `null`, `nil`, `undefined` or `\N` (in any case), as verified. For `authjs`, `0` (the epoch) and a value that isn't a date are unverified too.
@@ -178,6 +178,7 @@ Work out the format from the digests, then set `passwordHasher`. "As-is" means t
 | `U$P$…` (Drupal 7, users carried over from Drupal 6) | `md5_phpass`: remove the leading `U` |
 | `{SSHA}…` (LDAP) | `ldap_ssha`, as-is |
 | `scrypt:<N>:<r>:<p>$<salt>$<hex key>` (Werkzeug, Flask) | `scrypt_werkzeug`, as-is |
+| `$pbkdf2$i=<iterations>,d=sha256$<salt>$<key>`, or `d=sha512` (WorkOS) | use the built-in `workos` source via `export workos --password-hashes`. Other digests reset |
 | Firebase scrypt | `scrypt_firebase`: use the built-in `firebase` source, which builds the digest |
 | 32 hex characters, no salt | `md5`, as-is. Ask first: a salt stored in another column makes a salted hash look the same |
 | 64 hex characters, no salt | `sha256`, as-is. Ask first, as for `md5` |
