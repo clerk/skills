@@ -3,7 +3,7 @@ name: clerk
 description: Clerk authentication router. Use when user asks about Clerk CLI operations, adding authentication, setting up Clerk, custom sign-in flows, Swift or native iOS auth, native Android auth, Next.js patterns, React patterns, Vue patterns, Nuxt patterns, Astro patterns, TanStack Start patterns, Expo patterns, React Router patterns, Chrome Extension patterns, organizations, billing, subscriptions, payments, pricing, plans, seat-based pricing, feature entitlements, syncing users, migrating or importing users from another auth provider, testing, impersonating a user, testing webhooks locally, or reading Application Logs to debug a sign-in or sign-up. Automatically routes to the specific skill based on their task.
 license: MIT
 metadata:
-  version: 2.0.2
+  version: 2.0.3
 ---
 
 # Clerk Skills Router
@@ -23,6 +23,8 @@ Check `package.json` to determine the Clerk SDK version. This determines which p
 | `@clerk/tanstack-react-start`          | < v0.26.0                   | v0.26.0+ |
 
 **Default to current** if the version is unclear or the project is new. Core 2 packages use `@clerk/clerk-react` and `@clerk/clerk-expo` (with `clerk-` prefix); current packages use `@clerk/react` and `@clerk/expo`.
+
+**Networkless verification (`jwtKey` / `CLERK_JWT_KEY`):** signing key size differs per instance, and newer instances use 3072-bit keys. The first `@clerk/backend` versions whose `jwtKey` path accepts them are 3.36.0 (Core 3) and 2.35.0 (Core 2). Older versions fail every token on those instances with `token-invalid-signature`. `@clerk/backend` is usually a transitive dependency, so check the version resolved in the lockfile. Framework floors: `@clerk/nextjs` 7.11.0 / 6.39.11, `@clerk/express` 2.1.103 / 1.7.87, `@clerk/fastify` 3.1.113 / 2.6.39, `@clerk/react-router` 3.7.15 / 2.4.21, `@clerk/tanstack-react-start` 1.7.26 / 0.29.19, `@clerk/astro` 4.1.37 / 2.17.20, `@clerk/nuxt` 3.1.37 / 1.13.37, `@clerk/hono` 1.0.0, `@clerk/remix` 4.13.54. `@clerk/backend` 1.x has no such release: upgrade, or drop `jwtKey` and verify with the secret key, which works on every version.
 
 All skills are written for the current SDK. When something differs in Core 2, it's noted inline with `> **Core 2 ONLY (skip if current SDK):**` callouts. The exception is `clerk-custom-ui`, which has separate `core-2/` and `core-3/` directories for custom flow hooks since those APIs are entirely different between versions.
 
