@@ -3,7 +3,7 @@ name: clerk-nextjs-patterns
 description: Advanced Next.js patterns - middleware, Server Actions, caching with Clerk.
 license: MIT
 allowed-tools: WebFetch
-compatibility: Requires NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY. For manual JWT verification (standalone API servers without Clerk middleware), additionally requires CLERK_JWT_KEY (with @clerk/backend 3.36.0+, or 2.35.0+ on Core 2) or CLERK_PEM_PUBLIC_KEY.
+compatibility: Requires NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY. For manual JWT verification (standalone API servers without Clerk middleware), additionally requires CLERK_JWT_KEY or CLERK_PEM_PUBLIC_KEY. On instances with 3072-bit signing keys, CLERK_JWT_KEY needs @clerk/backend 3.36.0+ (Core 2: 2.35.0+).
 metadata:
   author: clerk
   version: 2.2.1
@@ -246,7 +246,7 @@ if (!token) return res.status(401).json({ error: 'No token' })
 
 try {
   const claims = await verifyToken(token, {
-    jwtKey: process.env.CLERK_JWT_KEY, // needs @clerk/backend 3.36.0+ (Core 2: 2.35.0+)
+    jwtKey: process.env.CLERK_JWT_KEY,
   })
   // claims.sub = userId
 } catch {
@@ -254,9 +254,9 @@ try {
 }
 ```
 
-Signing key size differs per instance, and newer instances use 3072-bit keys. `jwtKey` accepts them from `@clerk/backend` 3.36.0 (`@clerk/nextjs` 7.11.0). Older versions reject every token with `token-invalid-signature`. Upgrade, or pass `secretKey: process.env.CLERK_SECRET_KEY` instead of `jwtKey`, which works on every version.
+Signing key size differs per instance, and newer instances use 3072-bit keys. `jwtKey` accepts them from `@clerk/backend` 3.36.0 (`@clerk/nextjs` 7.11.0). Older versions reject every token on those instances with `token-invalid-signature`. Update the resolved `@clerk/backend`, or pass `secretKey: process.env.CLERK_SECRET_KEY` instead of `jwtKey`. That works on every version but fetches the JWKS over the network.
 
-> **Core 2 ONLY (skip if current SDK):** the first versions are `@clerk/backend` 2.35.0 and `@clerk/nextjs` 6.39.11. `@clerk/nextjs` v5 (`@clerk/backend` 1.x) has no such release: upgrade, or use `secretKey`.
+> **Core 2 ONLY (skip if current SDK):** the first versions are `@clerk/backend` 2.35.0 and `@clerk/nextjs` 6.39.11. Install `@clerk/nextjs@6.39.11` explicitly, since `@latest` jumps to v7. `@clerk/nextjs` v5 and v6 before 6.21.0 use `@clerk/backend` 1.x, which has no such release: upgrade to 6.39.11+, or use `secretKey`.
 
 **Using `jsonwebtoken`** (when you can't use `@clerk/backend`):
 
