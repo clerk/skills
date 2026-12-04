@@ -160,6 +160,7 @@ Use `next build --debug-prerender` to list every failing route. A plain `next bu
 | Mutations bypass auth | Unprotected Server Action | Check `auth()` at start of action |
 | Protected page returns 200, not 307, while signed out | The redirect happened after streaming started (e.g. under a `loading.tsx`) | Confirm the body redirects to sign-in and has no protected data. Keep the check in the page |
 | Wrong HTTP error code | Confused 401/403 | 401 = not signed in, 403 = no permission |
+| Every user looks signed out, `token-invalid-signature` in logs | `clerkMiddleware({ jwtKey })` on an instance with a 3072-bit key, and the resolved `@clerk/backend` is older than 3.36.0 (Core 2: 2.35.0) | Update to `@clerk/nextjs` 7.11.0+ (Core 2: 6.39.11+). Refreshing the lockfile is enough within the semver range. Or remove `jwtKey` to verify with the secret key |
 
 ## Session Tokens & Custom JWTs
 
@@ -254,9 +255,9 @@ try {
 }
 ```
 
-Signing key size differs per instance, and newer instances use 3072-bit keys. `jwtKey` accepts them from `@clerk/backend` 3.36.0 (`@clerk/nextjs` 7.11.0). Older versions reject every token on those instances with `token-invalid-signature`. Update the resolved `@clerk/backend`, or pass `secretKey: process.env.CLERK_SECRET_KEY` instead of `jwtKey`. That works on every version but fetches the JWKS over the network.
+Signing key size differs per instance, and newer instances use 3072-bit keys. `jwtKey` accepts them from `@clerk/backend` 3.36.0. Older versions reject every token on those instances with `token-invalid-signature`. This snippet imports `@clerk/backend` directly, so bump that dependency to `^3.36.0`, or pass `secretKey: process.env.CLERK_SECRET_KEY` instead of `jwtKey`. That works on every version but fetches the JWKS over the network.
 
-> **Core 2 ONLY (skip if current SDK):** the first versions are `@clerk/backend` 2.35.0 and `@clerk/nextjs` 6.39.11. Install `@clerk/nextjs@6.39.11` explicitly, since `@latest` jumps to v7. `@clerk/nextjs` v5 and v6 before 6.21.0 use `@clerk/backend` 1.x, which has no such release: upgrade to 6.39.11+, or use `secretKey`.
+> **Core 2 ONLY (skip if current SDK):** bump the direct `@clerk/backend` to `^2.35.0`. `@clerk/backend` 1.x has no such release: move to `^2.35.0` or later, or use `secretKey`.
 
 **Using `jsonwebtoken`** (when you can't use `@clerk/backend`):
 
