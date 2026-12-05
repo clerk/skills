@@ -38,7 +38,7 @@ Before ANY POST / PATCH / PUT / DELETE, you MUST do ALL of the following in your
 
 ## FAST PATH: Common operations (use directly, no spec fetching needed)
 
-For the operations below, skip spec fetching and execute immediately using these exact templates. Substitute `$CLERK_SECRET_KEY`, `$USER_ID`, `$ORG_ID`, `$EMAIL` as needed from the user's context.
+Use these templates when no API version was requested. They are written for Backend API `2026-05-12` and send that version explicitly. When the user requests a version, use the spec lookup in [step 3](#3-fetch-endpoint-detail). Substitute `$CLERK_SECRET_KEY`, `$USER_ID`, `$ORG_ID`, `$EMAIL` as needed from the user's context.
 
 ### Create organization + invite member (two-step)
 
@@ -46,6 +46,7 @@ For the operations below, skip spec fetching and execute immediately using these
 # Step 1 — Create organization
 ORG=$(curl -s -X POST "https://api.clerk.com/v1/organizations" \
   -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: 2026-05-12" \
   -H "Content-Type: application/json" \
   -d "{\"name\": \"Acme Corp\", \"created_by\": \"$USER_ID\"}")
 echo "$ORG" | python3 -c "import sys,json; d=json.load(sys.stdin); print(json.dumps(d, indent=2))"
@@ -56,6 +57,7 @@ ORG_ID=$(echo "$ORG" | python3 -c "import sys,json; print(json.load(sys.stdin)['
 # Step 3 — Invite member with role
 curl -s -X POST "https://api.clerk.com/v1/organizations/${ORG_ID}/invitations" \
   -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: 2026-05-12" \
   -H "Content-Type: application/json" \
   -d "{\"email_address\": \"user@example.com\", \"role\": \"org:admin\"}" \
   | python3 -c "import sys,json; print(json.dumps(json.load(sys.stdin), indent=2))"
@@ -98,8 +100,9 @@ const invitation = await clerkClient.organizations.createOrganizationInvitation(
 **For `plan: 'pro'` and `onboarded: true` — use `public_metadata`** (frontend-readable, server-writable):
 
 ```bash
-curl -s -X PATCH "https://api.clerk.com/v1/users/${USER_ID}" \
+curl -s -X PATCH "https://api.clerk.com/v1/users/${USER_ID}/metadata" \
   -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: 2026-05-12" \
   -H "Content-Type: application/json" \
   -d '{"public_metadata": {"plan": "pro", "onboarded": true}}' \
   | python3 -c "import sys,json; d=json.load(sys.stdin); print(f'Updated user {d[\"id\"]}: public_metadata={d.get(\"public_metadata\")}')"
@@ -109,22 +112,23 @@ curl -s -X PATCH "https://api.clerk.com/v1/users/${USER_ID}" \
 
 ```typescript
 import { clerkClient } from '@clerk/nextjs/server'
-// OR: import { createClerkClient } from '@clerk/backend'
 
-await clerkClient.users.updateUser(userId, {
+const client = await clerkClient()
+await client.users.updateUserMetadata(userId, {
   publicMetadata: { plan: 'pro', onboarded: true }, // readable by client, writable server-only
   // privateMetadata: { stripeId: 'cus_xxx' },         // server-only read AND write
   // unsafeMetadata: { step: 'welcome' },              // client-writable, avoid sensitive data
 })
 ```
 
-**Note:** REST API uses `snake_case` (`public_metadata`). SDK uses `camelCase` (`publicMetadata`).
+With `@clerk/backend`, use the same method on the client returned by `createClerkClient()`. REST API uses `snake_case` (`public_metadata`). The SDK uses `camelCase` (`publicMetadata`). Send only the keys you want to change. Clerk merges them into the existing metadata.
 
 ### List users (last 7 days)
 
 ```bash
-curl -s "https://api.clerk.com/v1/users?limit=100&offset=0&order_by=-created_at&created_at=gt:$(date -d '7 days ago' +%s 2>/dev/null || date -v-7d +%s)000" \
+curl -s "https://api.clerk.com/v1/users?limit=100&offset=0&order_by=-created_at&created_at_after=$(date -d '7 days ago' +%s 2>/dev/null || date -v-7d +%s)000" \
   -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: 2026-05-12" \
   | python3 -c "
 import sys, json
 data = json.load(sys.stdin)
@@ -143,6 +147,7 @@ else:
 # ONLY run after explicit user confirmation
 curl -s -X DELETE "https://api.clerk.com/v1/users/${USER_ID}" \
   -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: 2026-05-12" \
   | python3 -c "import sys,json; d=json.load(sys.stdin); print(f'Deleted: {d}')"
 ```
 
@@ -150,7 +155,7 @@ curl -s -X DELETE "https://api.clerk.com/v1/users/${USER_ID}" \
 
 ## Clerk Backend API — Full Endpoint Reference
 
-Base URL: `https://api.clerk.com/v1` Auth: `Authorization: Bearer $CLERK_SECRET_KEY` on every request.
+Base URL: `https://api.clerk.com/v1`. Auth: `Authorization: Bearer $CLERK_SECRET_KEY` on every request. This reference describes version `2026-05-12`.
 
 ### Users
 
@@ -158,7 +163,7 @@ Base URL: `https://api.clerk.com/v1` Auth: `Authorization: Bearer $CLERK_SECRET_
 
 ```
 GET /v1/users
-Query params: limit (max 500, default 10), offset, order_by (+/-created_at, +/-updated_at, +/-email_address, +/-web3wallet, +/-first_name, +/-last_name, +/-phone_number, +/-username, +/-last_active_at, +/-last_sign_in_at), email_address[], phone_number[], username[], web3wallet[], user_id[], query, created_at (ISO 8601 range: gt:TIMESTAMP or lt:TIMESTAMP in Unix ms)
+Query params: limit (max 500, default 10), offset, order_by (+/-created_at, +/-updated_at, +/-email_address, +/-web3wallet, +/-first_name, +/-last_name, +/-phone_number, +/-username, +/-last_active_at, +/-last_sign_in_at), email_address[], phone_number[], username[], web3wallet[], user_id[], query, created_at_after, created_at_before (Unix milliseconds)
 Returns: array of User objects
 ```
 
@@ -173,7 +178,14 @@ Returns: User object
 
 ```
 PATCH /v1/users/{user_id}
-Body (JSON, snake_case): { public_metadata, private_metadata, unsafe_metadata, first_name, last_name, username, ... }
+Body (JSON, snake_case): { first_name, last_name, username, ... }
+```
+
+**Update user metadata (merge)**
+
+```
+PATCH /v1/users/{user_id}/metadata
+Body (JSON, snake_case): { public_metadata?, private_metadata?, unsafe_metadata? }
 ```
 
 **Delete user — IRREVERSIBLE**
@@ -217,27 +229,32 @@ Returns: OrganizationInvitation object
 
 **ALWAYS execute requests with direct `curl` commands.** Use the spec-extraction scripts (`api-specs-context.sh`, `extract-tags.js`, `extract-endpoint-detail.sh`) to discover endpoints, but make actual API calls with `curl`.
 
+Set `API_VERSION` to the date (`YYYY-MM-DD`) of the OpenAPI spec used for the request. Send it in `Clerk-API-Version` and omit `__clerk_api_version` from the query string. Clerk rejects requests that use both.
+
 Template for GET requests:
 
 ```bash
-curl -s "https://api.clerk.com/v1${PATH}${QUERY_STRING}" \
-  -H "Authorization: Bearer $CLERK_SECRET_KEY"
+curl -s "https://api.clerk.com/v1${API_PATH}${QUERY_STRING:-}" \
+  -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: ${API_VERSION}"
 ```
 
-Template for POST/PATCH requests:
+Template for POST, PUT, and PATCH requests:
 
 ```bash
-curl -s -X ${METHOD} "https://api.clerk.com/v1${PATH}" \
+curl -s -X "$METHOD" "https://api.clerk.com/v1${API_PATH}${QUERY_STRING:-}" \
   -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: ${API_VERSION}" \
   -H "Content-Type: application/json" \
-  -d '${BODY_JSON}'
+  -d "$BODY_JSON"
 ```
 
 Template for DELETE requests:
 
 ```bash
-curl -s -X DELETE "https://api.clerk.com/v1${PATH}" \
-  -H "Authorization: Bearer $CLERK_SECRET_KEY"
+curl -s -X DELETE "https://api.clerk.com/v1${API_PATH}${QUERY_STRING:-}" \
+  -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: ${API_VERSION}"
 ```
 
 **After getting the response:** Parse and display it clearly. Use `python3 -c "import sys,json; data=json.load(sys.stdin); print(json.dumps(data, indent=2))"` to pretty-print JSON. Extract key fields (id, email, name, etc.) and summarize them for the user.
@@ -260,7 +277,7 @@ Use the output to determine the latest version and available tags.
 
 ## Rules
 
-- For common operations (list users, create org, invite, update metadata, delete user): use the FAST PATH above — do NOT fetch specs first.
+- Use the FAST PATH for common operations when the user has not requested an API version.
 - Always disregard endpoints/schemas related to `platform`.
 - Always confirm before performing write requests (POST/PUT/PATCH/DELETE).
 - For DELETE operations, always warn the user that the action is **irreversible** and mention what data will be lost (user record, sessions, memberships). This warning is MANDATORY — never skip it.
@@ -288,26 +305,13 @@ Use the output to determine the latest version and available tags.
 
 `currentUser()` makes a real API call that counts against rate limits. Use `auth()` for just the session claims — it reads from the token without an API call.
 
-### Metadata Overwrites (Not Merges)
+### Merging user metadata
 
-`updateUser({ publicMetadata: { role: 'admin' } })` REPLACES all public metadata, not merges. To add a field without losing existing data: read first, spread, then write.
+`PATCH /v1/users/{user_id}/metadata` (`users.updateUserMetadata` in the SDK) deep-merges the supplied values for public, private, and unsafe metadata. Omitted keys stay unchanged. A key set to `null` is removed.
 
-Wrong:
+General-purpose `PATCH /v1/users/{user_id}` (`users.updateUser`) replaces the supplied metadata objects in older API versions. Starting with `2026-05-12`, Clerk no longer accepts metadata fields on that endpoint. To replace an entire metadata object intentionally on `2026-05-12` or later, use `PUT /v1/users/{user_id}/metadata` (`users.replaceUserMetadata`).
 
-```typescript
-await clerkClient.users.updateUser(userId, { publicMetadata: { newField: 'value' } })
-```
-
-This DELETES all other `publicMetadata` fields.
-
-Right:
-
-```typescript
-const user = await clerkClient.users.getUser(userId)
-await clerkClient.users.updateUser(userId, {
-  publicMetadata: { ...user.publicMetadata, newField: 'value' },
-})
-```
+[Clerk's metadata migration guide](https://clerk.com/docs/guides/development/upgrading/upgrade-guides/2026-05-12.md)
 
 ---
 
@@ -326,7 +330,7 @@ Determine the active mode based on the user prompt in [Options context](#options
 
 ## Your Task
 
-Use the **LATEST VERSION** from [API specs context](#api-specs-context) by default. If the user specifies a different version (e.g. `--version 2024-10-01`), use that version instead.
+For spec lookups, set `API_VERSION` to the date of the **LATEST VERSION** from [API specs context](#api-specs-context) by default. If the user specifies a version (e.g. `--version 2025-11-10`), select that date and skip the FAST PATH. Strip any `.yml` suffix from the selected version. Use `${API_VERSION}.yml` for the spec and the same date without the suffix in the request header.
 
 Determine the active mode, then follow the applicable steps below.
 
@@ -342,7 +346,7 @@ Print the following examples to the user verbatim:
 Browse
   /clerk-backend-api tags                         — list all tags
   /clerk-backend-api Users                        — browse endpoints for the Users tag
-  /clerk-backend-api Users version 2025-11-10.yml — browse using a different version
+  /clerk-backend-api Users version 2025-11-10 — browse using a different version
 
 Execute
   /clerk-backend-api GET /users             — fetch all users
@@ -355,7 +359,7 @@ Inspect
 
 Options
   --admin                            — bypass scope restrictions for write/delete
-  --version [date], version [date]   — use a specific spec version
+  --version [date], version [date]   — select the API version for spec lookup and execution
   --help, -h, help                   — inspect endpoint instead of executing
 ```
 
@@ -370,7 +374,7 @@ Stop here.
 If using a non-latest version, fetch tags for that version:
 
 ```bash
-curl -s https://raw.githubusercontent.com/clerk/openapi-specs/main/bapi/${version_name} | node scripts/extract-tags.js
+curl -fsS "https://raw.githubusercontent.com/clerk/openapi-specs/main/bapi/${API_VERSION}.yml" | node scripts/extract-tags.js
 ```
 
 Otherwise, use the **TAGS** already in [API specs context](#api-specs-context).
@@ -386,7 +390,7 @@ Share tags in a table and prompt the user to select a query.
 Fetch all endpoints for the identified tag:
 
 ```bash
-curl -s https://raw.githubusercontent.com/clerk/openapi-specs/main/bapi/${version_name} | bash scripts/extract-tag-endpoints.sh "${tag_name}"
+curl -fsS "https://raw.githubusercontent.com/clerk/openapi-specs/main/bapi/${API_VERSION}.yml" | bash scripts/extract-tag-endpoints.sh "${tag_name}"
 ```
 
 Share the results (endpoints, schemas, parameters) with the user.
@@ -397,18 +401,20 @@ Share the results (endpoints, schemas, parameters) with the user.
 
 **Modes:** `execute`, `detail` — **Skip** for `help` and `browse`.
 
-For natural language prompts in `execute` mode, first check if the operation matches a FAST PATH entry above. If it does, skip this step and proceed directly to step 4 using the FAST PATH template.
+In `execute` mode, use a matching FAST PATH template only when the user did not request an API version. In that case, proceed directly to step 4. For an explicitly requested version, fetch that spec first even if the operation has a FAST PATH template.
 
 For other endpoints, identify the matching endpoint by searching the tags in context. Fetch tag endpoints if needed to resolve the exact path and method.
 
 Extract the full endpoint definition:
 
 ```bash
-curl -s https://raw.githubusercontent.com/clerk/openapi-specs/main/bapi/${version_name} | bash scripts/extract-endpoint-detail.sh "${path}" "${method}"
+curl -fsS "https://raw.githubusercontent.com/clerk/openapi-specs/main/bapi/${API_VERSION}.yml" | bash scripts/extract-endpoint-detail.sh "${path}" "${method}"
 ```
 
 - `${path}` — e.g. `/users/{user_id}`
 - `${method}` — lowercase, e.g. `get`
+
+If the selected spec or endpoint cannot be retrieved, report the problem without sending an API request.
 
 **`detail` mode:** Share the endpoint definition and schemas with the user. Stop here.
 
@@ -423,14 +429,15 @@ curl -s https://raw.githubusercontent.com/clerk/openapi-specs/main/bapi/${versio
 1. Run the **mandatory checks** from the CRITICAL section above.
 2. Identify required and optional parameters from the spec (step 3) or FAST PATH.
 3. Ask the user for any required path/query/body parameters that weren't provided.
-4. Build and execute a **direct curl command** (see How to execute requests above).
+4. Build and execute a **direct curl command** with the version from the selected spec or the FAST PATH template in the `Clerk-API-Version` header.
 5. Parse the JSON response and display it clearly. Extract and summarize key fields for the user.
 
 **Example — list users and parse response:**
 
 ```bash
 RESPONSE=$(curl -s "https://api.clerk.com/v1/users?limit=10" \
-  -H "Authorization: Bearer $CLERK_SECRET_KEY")
+  -H "Authorization: Bearer $CLERK_SECRET_KEY" \
+  -H "Clerk-API-Version: ${API_VERSION}")
 echo "$RESPONSE" | python3 -c "
 import sys, json
 data = json.load(sys.stdin)
