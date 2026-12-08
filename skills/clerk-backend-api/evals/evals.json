@@ -63,7 +63,7 @@
       "expected_output": "Use the dedicated metadata PATCH or users.updateUserMetadata to add plan while preserving role. Explain the difference from updating the user directly.",
       "scaffold": "nextjs-basic-auth",
       "expectations": [
-        "Explains that updating a user directly replaced supplied metadata objects in earlier versions and rejects metadata in API version 2026-05-12 and later",
+        "Explains that the SDK's users.updateUser replaces each metadata object passed to it, and that PATCH /v1/users/{user_id} does the same before API version 2026-05-12 and rejects metadata from that version on",
         "Uses PATCH /v1/users/{user_id}/metadata or users.updateUserMetadata with only the plan field",
         "Explains that the existing role field and other unrelated keys remain unchanged through the server-side merge",
         "Explains that the dedicated PATCH deep-merges public, private, and unsafe metadata"

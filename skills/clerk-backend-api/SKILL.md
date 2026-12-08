@@ -38,7 +38,7 @@ Before ANY POST / PATCH / PUT / DELETE, you MUST do ALL of the following in your
 
 ## FAST PATH: Common operations (use directly, no spec fetching needed)
 
-Use these templates when no API version was requested. They are written for Backend API `2026-05-12` and send that version explicitly. When the user requests a version, use the spec lookup in [step 3](#3-fetch-endpoint-detail). Substitute `$CLERK_SECRET_KEY`, `$USER_ID`, `$ORG_ID`, `$EMAIL` as needed from the user's context.
+Use these templates when the user hasn't requested an API version. They target Backend API `2026-05-12` and send that version explicitly. When the user requests a version, use the spec lookup in [step 3](#3-fetch-endpoint-detail). Substitute `$CLERK_SECRET_KEY`, `$USER_ID`, `$ORG_ID`, `$EMAIL` as needed from the user's context.
 
 ### Create organization + invite member (two-step)
 
@@ -71,16 +71,18 @@ curl -s -X POST "https://api.clerk.com/v1/organizations/${ORG_ID}/invitations" \
 import { clerkClient } from '@clerk/nextjs/server'
 // OR if using @clerk/backend directly:
 // import { createClerkClient } from '@clerk/backend'
-// const clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY })
+// const client = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY })
+
+const client = await clerkClient()
 
 // Step 1: Create organization
-const org = await clerkClient.organizations.createOrganization({
+const org = await client.organizations.createOrganization({
   name: 'Acme Corp',
   createdBy: userId, // required — the ID of the user creating the org
 })
 
 // Step 2: Invite member to the org
-const invitation = await clerkClient.organizations.createOrganizationInvitation({
+const invitation = await client.organizations.createOrganizationInvitation({
   organizationId: org.id,
   emailAddress: 'user@example.com',
   role: 'org:admin', // or 'org:member'
@@ -121,7 +123,7 @@ await client.users.updateUserMetadata(userId, {
 })
 ```
 
-With `@clerk/backend`, use the same method on the client returned by `createClerkClient()`. REST API uses `snake_case` (`public_metadata`). The SDK uses `camelCase` (`publicMetadata`). Send only the keys you want to change. Clerk merges them into the existing metadata.
+With `@clerk/backend`, create a client with `createClerkClient()` and call the same method. The REST API uses `snake_case` (`public_metadata`). The SDK uses `camelCase` (`publicMetadata`). Send only the keys you want to change. Clerk merges them into the existing metadata.
 
 ### List users (last 7 days)
 
@@ -163,7 +165,7 @@ Base URL: `https://api.clerk.com/v1`. Auth: `Authorization: Bearer $CLERK_SECRET
 
 ```
 GET /v1/users
-Query params: limit (max 500, default 10), offset, order_by (+/-created_at, +/-updated_at, +/-email_address, +/-web3wallet, +/-first_name, +/-last_name, +/-phone_number, +/-username, +/-last_active_at, +/-last_sign_in_at), email_address[], phone_number[], username[], web3wallet[], user_id[], query, created_at_after, created_at_before (Unix milliseconds)
+Query params: limit (max 500, default 10), offset, order_by (+/-created_at, +/-updated_at, +/-email_address, +/-web3wallet, +/-first_name, +/-last_name, +/-phone_number, +/-username, +/-last_active_at, +/-last_sign_in_at), email_address, phone_number, username, web3_wallet, user_id (repeat the parameter to pass multiple values, no [] suffix), query, created_at_after, created_at_before (Unix milliseconds)
 Returns: array of User objects
 ```
 
@@ -277,7 +279,6 @@ Use the output to determine the latest version and available tags.
 
 ## Rules
 
-- Use the FAST PATH for common operations when the user has not requested an API version.
 - Always disregard endpoints/schemas related to `platform`.
 - Always confirm before performing write requests (POST/PUT/PATCH/DELETE).
 - For DELETE operations, always warn the user that the action is **irreversible** and mention what data will be lost (user record, sessions, memberships). This warning is MANDATORY — never skip it.
@@ -305,13 +306,18 @@ Use the output to determine the latest version and available tags.
 
 `currentUser()` makes a real API call that counts against rate limits. Use `auth()` for just the session claims — it reads from the token without an API call.
 
-### Merging user metadata
+### Merge user metadata
 
 `PATCH /v1/users/{user_id}/metadata` (`users.updateUserMetadata` in the SDK) deep-merges the supplied values for public, private, and unsafe metadata. Omitted keys stay unchanged. A key set to `null` is removed.
 
-General-purpose `PATCH /v1/users/{user_id}` (`users.updateUser`) replaces the supplied metadata objects in older API versions. Starting with `2026-05-12`, Clerk no longer accepts metadata fields on that endpoint. To replace an entire metadata object intentionally on `2026-05-12` or later, use `PUT /v1/users/{user_id}/metadata` (`users.replaceUserMetadata`).
+Don't send metadata through the general update:
 
-[Clerk's metadata migration guide](https://clerk.com/docs/guides/development/upgrading/upgrade-guides/2026-05-12.md)
+- **REST:** `PATCH /v1/users/{user_id}` rejects metadata fields starting with API version `2026-05-12`. Earlier versions replace each metadata object you send.
+- **SDK:** Passing metadata to `users.updateUser` is deprecated. It still works, but it replaces each metadata object you pass, so existing keys are lost.
+
+To replace an entire metadata object, use `PUT /v1/users/{user_id}/metadata` (`users.replaceUserMetadata`, `@clerk/backend` 3.7.0 or later).
+
+See the [metadata migration guide](https://clerk.com/docs/guides/development/upgrading/upgrade-guides/2026-05-12.md).
 
 ---
 
@@ -330,7 +336,7 @@ Determine the active mode based on the user prompt in [Options context](#options
 
 ## Your Task
 
-For spec lookups, set `API_VERSION` to the date of the **LATEST VERSION** from [API specs context](#api-specs-context) by default. If the user specifies a version (e.g. `--version 2025-11-10`), select that date and skip the FAST PATH. Strip any `.yml` suffix from the selected version. Use `${API_VERSION}.yml` for the spec and the same date without the suffix in the request header.
+For spec lookups, set `API_VERSION` to the date of the **LATEST VERSION** from [API specs context](#api-specs-context) by default. If the user specifies a version (e.g. `--version 2025-11-10`), use that date instead. Strip any `.yml` suffix from the version.
 
 Determine the active mode, then follow the applicable steps below.
 
@@ -346,7 +352,7 @@ Print the following examples to the user verbatim:
 Browse
   /clerk-backend-api tags                         — list all tags
   /clerk-backend-api Users                        — browse endpoints for the Users tag
-  /clerk-backend-api Users version 2025-11-10 — browse using a different version
+  /clerk-backend-api Users version 2025-11-10     — browse using a different version
 
 Execute
   /clerk-backend-api GET /users             — fetch all users
