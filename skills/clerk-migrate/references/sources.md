@@ -178,7 +178,7 @@ Work out the format from the digests, then set `passwordHasher`. "As-is" means t
 | `U$P$…` (Drupal 7, users carried over from Drupal 6) | `md5_phpass`: remove the leading `U` |
 | `{SSHA}…` (LDAP) | `ldap_ssha`, as-is |
 | `scrypt:<N>:<r>:<p>$<salt>$<hex key>` (Werkzeug, Flask) | `scrypt_werkzeug`, as-is |
-| `$pbkdf2$i=<iterations>,d=sha256$<salt>$<key>`, or `d=sha512` (WorkOS) | use the built-in `workos` source via `export workos --password-hashes`. Other digests reset |
+| `$pbkdf2$i=<iterations>,d=sha256$<salt>$<key>`, or `d=sha512` (WorkOS) | use the built-in `workos` source via `export workos --password-hashes`. Other digests are dropped |
 | Firebase scrypt | `scrypt_firebase`: use the built-in `firebase` source, which builds the digest |
 | 32 hex characters, no salt | `md5`, as-is. Ask first: a salt stored in another column makes a salted hash look the same |
 | 64 hex characters, no salt | `sha256`, as-is. Ask first, as for `md5` |
