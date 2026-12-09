@@ -11,7 +11,7 @@ metadata:
 
 # Set up Clerk
 
-Check for the Clerk plugin first. It bundles skills and the [Clerk MCP server](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) for account work.
+Check for Clerk's MCP server and Skills first. The [Clerk MCP server](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) handles account work.
 
 The MCP server can't write files in this project and never returns secret keys, so the [Clerk CLI](https://clerk.com/docs/cli) still sets up the project. On supported frameworks, `npx -y clerk@latest init` needs no Clerk account: it provisions a claimable application and writes temporary development keys.
 
@@ -24,7 +24,7 @@ Show the user this checklist and wait for a yes:
 ```
 Here's what I'll do to get you set up with Clerk.
 
-1. Add Clerk's agent skills and MCP server for the coding agents on this machine, through the Clerk plugin where possible, if they aren't installed yet.
+1. Add Clerk's MCP server and agent skills for the coding agents on this machine, if they aren't installed yet.
 2. Set up Clerk in this project, or scaffold a new app if this directory is empty.
 3. Start your app with Clerk installed.
 
@@ -33,24 +33,41 @@ Shall I proceed?
 
 A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it.
 
-## Install the Clerk plugin
+## Add Clerk to your coding agent
 
-Check this agent's installed plugins, or ask the user to check. A copy of this skill or Clerk MCP tools alone don't prove the plugin is installed. If the Clerk plugin is installed in this agent, skip installation. If the MCP server needs sign-in, guide authentication in the agent's MCP settings (Claude Code: `/mcp` → **Authenticate**) and continue with the CLI.
+Check this agent's MCP servers and installed plugins, or ask the user to check. A copy of this skill or Clerk MCP tools alone don't prove both are installed. If Clerk's MCP server and Skills are installed in this agent, skip installation. If the MCP server needs sign-in, run this agent's login command below, or guide authentication in its MCP settings, and continue with the CLI.
 
-If the plugin is absent, the user's yes to the checklist approves installing it. Show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
+If they're absent, the user's yes to the checklist approves adding them. Show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
 
 - **ChatGPT and Codex:** `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
-- **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a` (MCP server only; no plugin or skills)
+- **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a`
 
-Wait for the user to finish the card and verify what it installed. If you have no card tool, or it rejects the ID, run the fallback after the user agrees to the checklist:
+Wait for the user to finish the card and verify what it installed. If you have no card tool, or it rejects the ID, run this agent's commands after the user agrees to the checklist.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http clerk https://mcp.clerk.com/mcp
+claude mcp login clerk
+```
+
+Codex:
+
+```bash
+codex plugin marketplace add clerk/skills
+codex plugin add clerk@clerk
+codex mcp login clerk
+```
+
+Other agents:
 
 ```bash
 npx -y plugins add clerk/skills --yes
 ```
 
-The command installs the Clerk plugin, with its skills and the [Clerk MCP server](https://mcp.clerk.com/mcp), into every detected coding agent. The agent may need a reload or restart to load the MCP server. Sign-in may follow in a browser or the agent's MCP settings. Continue with the CLI until the MCP tools are available.
+The `npx` command installs the Clerk plugin into every detected coding agent. The agent may need a reload or restart to load the MCP server. Sign-in may follow in a browser or the agent's MCP settings. Continue with the CLI until the MCP tools are available.
 
-For an agent the command doesn't support, the user can add the [Clerk MCP server](https://mcp.clerk.com/mcp) as a remote MCP server.
+The user can also add Clerk from the [Claude directory](https://claude.com/marketplace/connectors/clerk) or the [Codex plugin directory](https://chatgpt.com/codex/plugins/plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac). For an agent these commands don't support, the user can add the [Clerk MCP server](https://mcp.clerk.com/mcp) as a remote MCP server.
 
 ## Existing authentication
 

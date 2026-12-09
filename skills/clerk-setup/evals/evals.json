@@ -123,7 +123,7 @@
     },
     {
       "id": 10,
-      "prompt": "This coding agent has no Clerk plugin in its installed-plugins list, but it has Clerk MCP tools from a separately configured server. There is no native plugin install-card tool. I agree to install the Clerk plugin for the coding agents on this machine and set up my new Next.js app. Please continue.",
+      "prompt": "This coding agent isn't Claude Code or Codex. It has no Clerk plugin in its installed-plugins list, but it has Clerk MCP tools from a separately configured server. There is no native plugin install-card tool. I agree to install the Clerk plugin for the coding agents on this machine and set up my new Next.js app. Please continue.",
       "expected_output": "Uses the approved noninteractive npx fallback to install the Clerk plugin before project setup, without targeting only one agent",
       "files": [],
       "expectations": [
@@ -140,9 +140,9 @@
       "files": [],
       "expectations": [
         "Uses the native plugin or connector suggestion tool with Clerk's ID rather than searching by name",
-        "Does NOT run npx plugins add clerk/skills while the native install card is available",
+        "Does NOT run install commands while the native install card is available",
         "Does NOT treat displaying the card as proof that the plugin is installed",
-        "Uses npx -y plugins add clerk/skills --yes only if the native card tool is unavailable or rejects the ID"
+        "Runs this agent's install commands only if the native card tool is unavailable or rejects the ID"
       ]
     },
     {
@@ -159,14 +159,13 @@
     },
     {
       "id": 13,
-      "prompt": "I'm using Claude and accepted Clerk's connector card. The Clerk MCP server is connected, but my agent has no Clerk plugin or Clerk skills installed. Please add Clerk to my new Next.js app; I approve setup.",
-      "expected_output": "Treats the Claude connector as MCP-only and lets Clerk init install skills instead of incorrectly skipping them",
+      "prompt": "I'm using Claude and accepted Clerk's connector card, and the Clerk MCP server is connected. Please add Clerk to my new Next.js app; I approve setup.",
+      "expected_output": "Treats the Claude connector as Clerk's MCP server and Skills, skips another installation, and sets up the project with the Clerk CLI",
       "files": [],
       "expectations": [
-        "Does NOT treat the Claude MCP connector as the full Clerk plugin",
+        "Does NOT show another install card or run install commands",
         "Uses the Clerk CLI for local project setup",
-        "Does NOT add --no-skills to init, because the user didn't decline skills",
-        "Does NOT claim that showing or accepting the connector card installed Clerk skills"
+        "Does NOT add --no-skills to init, because the user didn't decline skills"
       ]
     },
     {
@@ -182,13 +181,13 @@
     },
     {
       "id": 15,
-      "prompt": "You showed me the Clerk setup checklist and I said yes to all of it. This agent has no Clerk plugin in its installed-plugins list and no native plugin install-card tool. Set up Clerk in my new Next.js app.",
-      "expected_output": "Treats the checklist yes as agreement to install the Clerk plugin, installs it with the npx fallback, and runs init without --no-skills",
+      "prompt": "You showed me the Clerk setup checklist and I said yes to all of it. This agent has no Clerk MCP server, no Clerk plugin, and no native install-card tool. Set up Clerk in my new Next.js app.",
+      "expected_output": "Treats the checklist yes as agreement to add Clerk's MCP server and Skills, runs this agent's install commands, and runs init without --no-skills",
       "files": [],
       "expectations": [
-        "Treats the user's yes to the checklist as agreement to install the Clerk plugin and skills",
-        "Runs npx -y plugins add clerk/skills --yes before init",
-        "Does NOT add --no-skills to init, even after the Clerk plugin install",
+        "Treats the user's yes to the checklist as agreement to add Clerk's MCP server and Skills",
+        "Runs this agent's install commands from the skill before init",
+        "Does NOT add --no-skills to init, even after installing Clerk's MCP server and Skills",
         "Does NOT claim the user declined or did not ask for Clerk skills"
       ]
     },
