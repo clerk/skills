@@ -3,7 +3,7 @@ name: clerk
 description: Clerk authentication router. Use when user asks about Clerk CLI operations, adding authentication, setting up Clerk, custom sign-in flows, Swift or native iOS auth, native Android auth, Next.js patterns, React patterns, Vue patterns, Nuxt patterns, Astro patterns, TanStack Start patterns, Expo patterns, React Router patterns, Chrome Extension patterns, organizations, billing, subscriptions, payments, pricing, plans, seat-based pricing, feature entitlements, syncing users, migrating or importing users from another auth provider, testing, impersonating a user, testing webhooks locally, or reading Application Logs to debug a sign-in or sign-up. Automatically routes to the specific skill based on their task.
 license: MIT
 metadata:
-  version: 2.0.2
+  version: 2.0.3
 ---
 
 # Clerk Skills Router
@@ -25,6 +25,8 @@ Check `package.json` to determine the Clerk SDK version. This determines which p
 **Default to current** if the version is unclear or the project is new. Core 2 packages use `@clerk/clerk-react` and `@clerk/clerk-expo` (with `clerk-` prefix); current packages use `@clerk/react` and `@clerk/expo`.
 
 All skills are written for the current SDK. When something differs in Core 2, it's noted inline with `> **Core 2 ONLY (skip if current SDK):**` callouts. The exception is `clerk-custom-ui`, which has separate `core-2/` and `core-3/` directories for custom flow hooks since those APIs are entirely different between versions.
+
+**Networkless verification (`jwtKey` / `CLERK_JWT_KEY`):** signing key size differs per instance, and newer instances use 3072-bit keys. A key is pinned by a `jwtKey` option in code, or by an environment variable ending in `CLERK_JWT_KEY` (such as `NUXT_CLERK_JWT_KEY` for Nuxt). `@clerk/nextjs` reads no key from the environment and only uses one passed as `jwtKey`. The first `@clerk/backend` versions whose `jwtKey` path accepts them are 3.36.0 (current) and 2.35.0 (Core 2). Older versions fail every token on those instances with `token-invalid-signature`. What matters is the `@clerk/backend` version resolved in the lockfile (`npm ls @clerk/backend` or `pnpm why @clerk/backend`). It is usually a transitive dependency, so updating it within the framework SDK's semver range is enough. These framework releases are the first to require it (`@clerk/backend` 3.x / 2.x): `@clerk/nextjs` 7.11.0 / 6.39.11, `@clerk/express` 2.1.103 / 1.7.87, `@clerk/fastify` 3.1.113 / 2.6.39, `@clerk/react-router` 3.7.15 / 2.4.21, `@clerk/tanstack-react-start` 1.7.26 / 0.29.19, `@clerk/astro` 4.1.37 / 2.17.20, `@clerk/nuxt` 3.1.37 / 1.13.37, `@clerk/hono` 1.0.0 (3.x only), `@clerk/remix` 4.13.54 (2.x only). For a 2.x line, install the exact version, since `@latest` either jumps a major or (for `@clerk/remix`) resolves below the release. `@clerk/backend` 1.x has no such release: move to a framework release on 2.x or 3.x, or remove the `jwtKey` option and any `*CLERK_JWT_KEY` variable so the SDK verifies with the secret key. That works on every version but fetches the JWKS over the network.
 
 ---
 
