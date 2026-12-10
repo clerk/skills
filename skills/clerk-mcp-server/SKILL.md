@@ -129,9 +129,9 @@ Serve `authorizationServerMetadataHandler()` at `app/.well-known/oauth-authoriza
 
 Ask the user before turning reporting on: it sends Clerk the caller's Clerk user, organization, OAuth client, and token IDs, plus tool names and timings. With their yes, add `reporting: true` to the shared options, or an options object to send less.
 
-Until Clerk enables MCP reporting for the instance, the server logs a `Clerk warning:` that Clerk answered with status `403` and MCP analytics may not be enabled. MCP requests still succeed; leave the code as it is and tell the user reports start once Clerk enables reporting for the instance.
+If the server logs a `Clerk warning:` about reporting, check the status: `403` can mean MCP analytics is not enabled for the instance; `404` can mean the same or that the MCP events endpoint is unavailable. MCP requests still succeed. Check reporting availability rather than changing the MCP handler.
 
-To send less, pass `reporting: { identity: false, tools: (name) => name !== 'healthcheck', serverName: 'example-production' }`. When the user asks what is sent, read [references/reporting.md](references/reporting.md).
+To send less, pass `reporting: { identity: false, tools: (name: string) => name !== 'healthcheck', serverName: 'example-production' }`. When the user asks what is sent, read [references/reporting.md](references/reporting.md).
 
 ## Migrate from deprecated APIs
 
