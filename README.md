@@ -32,31 +32,34 @@ Skills follow the [Agent Skills](https://agentskills.io/) format.
 
 ## Install
 
-The `clerk` plugin bundles every skill plus the [Clerk MCP server](#clerk-mcp-server). `npx skills` installs the skills alone, into any agent.
-
-### Agent Skills
-
-```bash
-npx skills add clerk/skills
-```
+Add the Clerk plugin to your coding agent. It includes Clerk's MCP server and Clerk Skills.
 
 ### Claude Code
 
 ```bash
-/plugin marketplace add clerk/skills
-/plugin install clerk@clerk-skills
+claude mcp add --transport http clerk https://mcp.clerk.com/mcp
+claude mcp login clerk
 ```
 
-To get updates automatically, open `/plugin`, go to **Marketplaces**, select `clerk-skills`, and enable auto-update.
+Or add Clerk from the [Claude directory](https://claude.com/marketplace/connectors/clerk).
 
 ### Codex
 
 ```bash
 codex plugin marketplace add clerk/skills
 codex plugin add clerk@clerk
+codex mcp login clerk
 ```
 
+Or add Clerk from the [Codex plugin directory](https://chatgpt.com/codex/plugins/plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac).
+
 `clerk` replaces the earlier `clerk-skills@clerk` plugin, which no longer updates. To switch, run `codex plugin remove clerk-skills@clerk`, then add `clerk@clerk`.
+
+### Other agents
+
+```bash
+npx -y plugins add clerk/skills --yes
+```
 
 ### Cursor
 
@@ -83,6 +86,14 @@ copilot plugin install clerk@clerk-skills
 
 `clerk` replaces the earlier `core`, `frameworks`, `features`, and `mobile` plugins. Copilot moves those installs to `clerk@clerk-skills` but leaves it disabled, so run `copilot plugin enable clerk@clerk-skills` once.
 
+### Skills only
+
+To install the skills without the plugin, into any agent:
+
+```bash
+npx skills add clerk/skills
+```
+
 ## Clerk MCP Server
 
 The Clerk MCP server lets AI agents work with your Clerk account. Clerk hosts it, so there's no server to run.
@@ -92,7 +103,7 @@ The Clerk MCP server lets AI agents work with your Clerk account. Clerk hosts it
 
 ### Connect
 
-Add `https://mcp.clerk.com/mcp` to your agent as a streamable HTTP server, then sign in with your Clerk Dashboard account when prompted. The `clerk` plugin above does this for you.
+Add `https://mcp.clerk.com/mcp` to your agent as a streamable HTTP server, then sign in with your Clerk Dashboard account when prompted. The [install steps](#install) above do this for you.
 
 See the [Clerk MCP server docs](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) for setup steps in popular agents.
 
@@ -160,12 +171,8 @@ For product analytics, the MCP server sends Clerk an event for each tool call. I
 
 After installing Clerk Skills, ask your coding agent to add Clerk authentication
 to your app. The [`clerk-setup`](skills/clerk-setup/SKILL.md) skill sets up
-Clerk in an existing project, scaffolds a new app in an empty directory, and can
-link an existing Clerk application instead of creating a new one.
-
-For a new project on a supported framework, `clerk init` can start without a
-Clerk account or browser login. See [Accountless development keys](skills/clerk-setup/SKILL.md#step-1c-accountless-development-keys)
-for how temporary keys and later account claiming work.
+Clerk in an existing project or a new app, using the Clerk MCP server for your
+Clerk account.
 
 ### 2. Example Requests
 

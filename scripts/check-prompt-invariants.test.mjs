@@ -64,7 +64,7 @@ const pluginPrompt = [
   "## Before you start",
   codeFence("Install the Clerk plugin for the coding agents on this machine.\nShall I proceed?", ""),
   "## Install the Clerk plugin",
-  "If the Clerk plugin is installed in this agent, skip installation.",
+  "If Clerk's MCP server and Skills are installed in this agent, skip installation.",
   codeFence("npx -y plugins add clerk/skills --yes"),
   "## Set up the project",
   codeFence("npx -y clerk@latest init"),
@@ -104,7 +104,7 @@ test("requires a consent question in the user-facing checklist", () => {
 test("requires the installed-plugin skip condition", () => {
   assertPluginViolation(
     pluginPrompt.replace(
-      "If the Clerk plugin is installed in this agent, skip installation.",
+      "If Clerk's MCP server and Skills are installed in this agent, skip installation.",
       "Skip if Clerk MCP tools are available.",
     ),
     "skip plugin installation when the plugin is installed",
@@ -420,10 +420,11 @@ for (const separator of shellCommandSeparators) {
   });
 }
 
-test("requires setup guidance to include an initialization fence", () => {
-  assertViolation(
-    "Run `npx clerk@latest init` to set up Clerk.",
-    "include Clerk initialization",
+test("accepts setup guidance without Clerk CLI commands", () => {
+  assert.doesNotThrow(() =>
+    validatePromptInvariants(
+      options("Use the [Clerk MCP server](https://mcp.clerk.com/mcp)."),
+    ),
   );
 });
 
@@ -445,9 +446,16 @@ for (const fallback of [
 
 for (const subcommand of ["initialize", "init-extra"]) {
   test(`does not treat ${subcommand} as init`, () => {
-    assertViolation(
-      codeFence(`npx clerk@latest ${subcommand}`),
-      "include Clerk initialization",
+    assert.doesNotThrow(() =>
+      validatePromptInvariants(
+        options(
+          [
+            "## Authenticate",
+            codeFence("npx clerk@latest auth login"),
+            codeFence(`npx clerk@latest ${subcommand}`),
+          ].join("\n"),
+        ),
+      ),
     );
   });
 }
@@ -556,16 +564,4 @@ test("the canonical setup skill passes the invariant checker", async () => {
       requirePluginStep: true,
     }),
   );
-});
-
-// Docs and the Dashboard paste this prompt into agents that have no Clerk
-// skills, so the commands as written must let `init` install them. The prose
-// adds `--no-skills` only when the user declines skills.
-test("the canonical init commands install skills for pasted prompts", async () => {
-  const content = await readFile(PROMPT_PATH, "utf8");
-  const initCommands = content.match(/^npx -y clerk@latest init[^\n]*$/gm) ?? [];
-  assert.equal(initCommands.length, 2);
-  for (const command of initCommands) {
-    assert.doesNotMatch(command, /(?:^|\s)--no-skills(?:\s|$)/);
-  }
 });
