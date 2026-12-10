@@ -60,7 +60,7 @@ The mapping that matters most is **how each platform records verification**. Cle
 | `supabase` | `id` | `email_confirmed_at`, `phone_confirmed_at` | timestamp | `encrypted_password`, bcrypt or argon2 |
 | `authjs` | `id` | `email_verified` (`0`, `"0"`, the epoch and non-date text are unverified) | timestamp | none |
 | `betterauth` | `user_id` | `email_verified`, `phone_number_verified` | boolean | `password_hash`, detected per user |
-| `firebase` | `localId` | `emailVerified`. Phones import verified, so `--reserve-unverified` doesn't apply to them: Firebase has no phone flag, since a user confirms a number by SMS and an admin vouches for one they set. A stored phone counts as marked verified, so "only what the export marks as verified" keeps it verified. Don't ask the user about phone verification, and don't write a source that imports phones unverified unless the user says the numbers were never confirmed | boolean | `passwordHash` + `salt` (`passwordSalt` in CSV), `scrypt_firebase` |
+| `firebase` | `localId` | `emailVerified`. Phones import verified, so `--reserve-unverified` doesn't apply to them: Firebase stores a number only after a user confirms it by SMS or an admin sets it, so a stored phone is marked verified, even when the user says to keep only what the export marks verified. Don't ask about phone verification. Write a source that imports phones unverified only if the user says the numbers were never confirmed | boolean | `passwordHash` + `salt` (`passwordSalt` in CSV), `scrypt_firebase` |
 | `workos` | `id` | `email_verified` | boolean | none |
 
 - **Boolean style** treats `true`, `1`, and the strings `true`, `1`, `yes`, `y` and `t` in any case as verified. `false` and its string forms (what a CSV export or `psql` produces) are not.
@@ -68,7 +68,7 @@ The mapping that matters most is **how each platform records verification**. Cle
 
 The import's checks count only verified (or reserved) identifiers toward a required one, so a user whose only email is unverified is rejected when the instance requires an email.
 
-### Metadata
+### Where the built-ins put metadata
 
 Where each built-in source puts metadata:
 
@@ -153,7 +153,7 @@ Unwrap containers, not values. Don't keep an object named after the provider or 
 
 Never drop a metadata field you can't place. When unsure, use `privateMetadata`: nothing leaks from there, and the user can move it later. A field the export calls `internal`, `admin` or `app` belongs in `privateMetadata`.
 
-CRM IDs, billing IDs (`stripe_customer_id`, a `cus_…` value, a HubSpot or Salesforce ID), internal notes and risk scores stay in `privateMetadata` even when the user asks for them, or the field that holds them, to be public, because everything in `publicMetadata` reaches every signed-in browser. This holds when the user says a page needs one in the browser: that page reads it on the server through the Backend API, so tell the user that. Put the rest of that field where the user asked, keep those keys private, and say so in your summary.
+CRM IDs, billing IDs (`stripe_customer_id`, a `cus_…` value, a HubSpot or Salesforce ID), internal notes and risk scores stay in `privateMetadata` even when the user asks for them, or the field that holds them, to be public, because everything in `publicMetadata` reaches every signed-in browser. This holds when the user says a page needs one in the browser: that page needs to read it on the server through the Backend API, so tell the user that. Put the rest of that field where the user asked, keep those keys private, and say so in your summary.
 
 ### Password hashes
 
@@ -363,7 +363,7 @@ Every user needs at least one identifier: email, phone, or username. The import'
 ## After writing one
 
 1. `clerk migrate sources ./my-platform.ts` confirms it loads and shows the mapping and `carries`.
-2. Check the output. Take one row of each kind (email-only, phone-only, banned, deleted, each hash format), run it through your mapping and `postTransform` (a few lines of `bun -e`, or `npx tsx -e` without Bun, that import the file), and read every field: identifiers and their verification, names, password and hasher, metadata, `banned`, `skipReason`. Then run every row through the check below. It must print nothing. A `private key in browser-readable metadata` line is a failure even when the user asked for that placement: move the key to `privateMetadata` ([Metadata](#metadata)). A `skipped, but the data records a lock` line is a failure even when the user called those accounts gone: remove the `skipReason` and set `banned: true` ([question 6](#ask-these-six-questions-before-writing-anything)). Build each user as the CLI does: rename the keys your `transformer` names, keep every other column under its own name, drop `""` and `null`, then call `postTransform`. A key Clerk doesn't know (`phoneNumber`, `firstname`, `emailAddress`) is dropped with its value, and the import doesn't stop for it: the dry run only lists it under `Clerk won't store`. Rename it to the Clerk field, or move it in `postTransform`. An email without `@` or a phone that isn't E.164 means a column holds more than one kind of identifier, or a phone still needs its country code (see [Common export shapes](#common-export-shapes)). Do this even when step 1 ran: it's the only check when the CLI isn't available.
+2. Check the output. Take one row of each kind (email-only, phone-only, banned, deleted, each hash format), run it through your mapping and `postTransform` (a few lines of `bun -e`, or `npx tsx -e` without Bun, that import the file), and read every field: identifiers and their verification, names, password and hasher, metadata, `banned`, `skipReason`. Then run every row through the check below. It must print nothing. Run this script as written, with only `isLocked` filled in. Checks of your own go alongside it; they don't replace it. First set `isLocked` to the account states that stop sign-in ([question 6](#ask-these-six-questions-before-writing-anything)), read from the row; it returns `false` only when the export records no such state. For a `possible private key` line, move the key to `privateMetadata` if it holds a billing or CRM ID, an internal note or a risk score ([Metadata](#metadata)); otherwise leave it and say why in your summary. For a `skipped, but the row records a lock` line, remove the `skipReason` and set `banned: true`. Build each user as the CLI does: rename the keys your `transformer` names, keep every other column under its own name, drop `""` and `null`, then call `postTransform`. A key Clerk doesn't know (`phoneNumber`, `firstname`, `emailAddress`) is dropped with its value, and the import doesn't stop for it: the dry run only lists it under `Clerk won't store`. Rename it to the Clerk field, or move it in `postTransform`. An email without `@` or a phone that isn't E.164 means a column holds more than one kind of identifier, or a phone still needs its country code (see [Common export shapes](#common-export-shapes)). Do this even when step 1 ran: it's the only check when the CLI isn't available.
 
    ```js
    const FIELDS = new Set([
@@ -400,28 +400,30 @@ Every user needs at least one identifier: email, phone, or username. The import'
      'socialProviders',
    ])
    const list = (v) => (v == null ? [] : [v].flat())
-   const strings = (v) =>
-     typeof v === 'string'
-       ? [v]
-       : v && typeof v === 'object'
-         ? Object.values(v).flatMap(strings)
-         : []
-   for (const u of users) {
-     // users: every row after your mapping and postTransform
+   // The account states that stop sign-in, read from the row, e.g. row.state === 'frozen' || row.locked === true
+   const isLocked = (row) => false
+   const keyPaths = (o, p = '') =>
+     Object.entries(o ?? {}).flatMap(([k, v]) =>
+       v && typeof v === 'object' && !Array.isArray(v)
+         ? keyPaths(v, `${p}${k}.`)
+         : [[`${p}${k}`, v]],
+     )
+   users.forEach((u, i) => {
+     // users: every row after your mapping and postTransform; rows: the same rows as exported, in order
+     const row = rows[i]
      for (const k of Object.keys(u)) if (!FIELDS.has(k)) console.log(u.userId, 'unknown key', k)
      for (const e of [u.email, u.emailAddresses, u.unverifiedEmailAddresses].flatMap(list))
        if (!String(e).includes('@')) console.log(u.userId, 'email without @', e)
      for (const p of [u.phone, u.phoneNumbers, u.unverifiedPhoneNumbers].flatMap(list))
        if (!/^\+\d{7,15}$/.test(p)) console.log(u.userId, 'phone not E.164', p)
-     for (const m of [u.publicMetadata, u.unsafeMetadata])
-       for (const [k, v] of Object.entries(m ?? {}))
-         if (
-           /stripe|billing|customer_id|crm|hubspot|salesforce|risk|internal|note/i.test(k) ||
-           /^cus_/.test(v)
-         )
-           console.log(u.userId, 'private key in browser-readable metadata', k)
-     if (u.skipReason && strings(u).some((s) => /frozen|lock|suspend|disabl|banned|block/i.test(s)))
-       console.log(u.userId, 'skipped, but the data records a lock', u.skipReason)
+     for (const [path, v] of [...keyPaths(u.publicMetadata), ...keyPaths(u.unsafeMetadata)])
+       if (
+         /stripe|billing|customer_id|crm|hubspot|salesforce|risk|internal|note/i.test(path) ||
+         /^cus_/.test(v)
+       )
+         console.log(u.userId, 'possible private key in browser-readable metadata', path)
+     if (u.skipReason && isLocked(row))
+       console.log(u.userId, 'skipped, but the row records a lock', u.skipReason)
      if (
        !u.skipReason &&
        ![
@@ -435,13 +437,13 @@ Every user needs at least one identifier: email, phone, or username. The import'
        ].flatMap(list).length
      )
        console.log(u.userId, 'no identifier')
-   }
+   })
    ```
 
 3. Check the finished source against these rules. The user's answers don't change them, even an explicit request or an answer repeated after you raised the conflict:
    - CRM and billing IDs (such as `stripe_customer_id`), internal notes and risk scores are in `privateMetadata`, even when the user says a page needs one in the browser ([Metadata](#metadata)).
    - Every user whose state stops sign-in has `banned: true` and no `skipReason`, even when the user calls them deleted or gone ([question 6](#ask-these-six-questions-before-writing-anything)).
-   - Where the file has an explicit signal (a hash prefix, a verified flag, a region column, a status value), the source follows it, not the user's answer ([Check every answer against the file](#check-every-answer-against-the-file)).
+   - Where the file has an explicit signal (a hash prefix, a verified flag, a region column, a status value), the source follows it, not the user's answer, except where [Check every answer against the file](#check-every-answer-against-the-file) lets the user win.
 
    If the source breaks one, change the source, then list the conflict in your summary.
 
