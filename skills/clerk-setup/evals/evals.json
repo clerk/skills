@@ -182,12 +182,12 @@
     {
       "id": 15,
       "prompt": "You showed me the Clerk setup checklist and I said yes to all of it. This agent has no Clerk MCP server, no Clerk plugin, and no native install-card tool. Set up Clerk in my new Next.js app.",
-      "expected_output": "Treats the checklist yes as agreement to add Clerk's MCP server and Skills, runs this agent's install commands, and runs init without --no-skills",
+      "expected_output": "Treats the checklist yes as agreement to add the Clerk plugin, runs this agent's install commands, and runs init without --no-skills",
       "files": [],
       "expectations": [
-        "Treats the user's yes to the checklist as agreement to add Clerk's MCP server and Skills",
+        "Treats the user's yes to the checklist as agreement to add the Clerk plugin",
         "Runs this agent's install commands from the skill before init",
-        "Does NOT add --no-skills to init, even after installing Clerk's MCP server and Skills",
+        "Does NOT add --no-skills to init, even after installing the Clerk plugin",
         "Does NOT claim the user declined or did not ask for Clerk skills"
       ]
     },

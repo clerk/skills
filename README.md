@@ -32,7 +32,7 @@ Skills follow the [Agent Skills](https://agentskills.io/) format.
 
 ## Install
 
-Add Clerk's MCP server and Skills to your coding agent.
+Add the Clerk plugin to your coding agent. It includes Clerk's MCP server and Clerk Skills.
 
 ### Claude Code
 
@@ -88,7 +88,7 @@ copilot plugin install clerk@clerk-skills
 
 ### Skills only
 
-To install the skills without the MCP server, into any agent:
+To install the skills without the plugin, into any agent:
 
 ```bash
 npx skills add clerk/skills

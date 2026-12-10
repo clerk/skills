@@ -24,7 +24,7 @@ Show the user this checklist and wait for a yes:
 ```
 Here's what I'll do to get you set up with Clerk.
 
-1. Add Clerk's MCP server and agent skills for the coding agents on this machine, if they aren't installed yet.
+1. Add the Clerk plugin for the coding agents on this machine, if Clerk's MCP server isn't installed yet.
 2. Set up Clerk in this project, or scaffold a new app if this directory is empty.
 3. Start your app with Clerk installed.
 
@@ -33,11 +33,11 @@ Shall I proceed?
 
 A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it.
 
-## Add Clerk to your coding agent
+## Install the Clerk plugin
 
 Check this agent's MCP servers and installed plugins, or ask the user to check. A copy of this skill or Clerk MCP tools alone don't prove both are installed. If Clerk's MCP server and Skills are installed in this agent, skip installation. If the MCP server needs sign-in, run this agent's login command below, or guide authentication in its MCP settings, and continue with the CLI.
 
-If they're absent, the user's yes to the checklist approves adding them. Show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
+If they're absent, the user's yes to the checklist approves adding the Clerk plugin. Show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
 
 - **ChatGPT and Codex:** `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
 - **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a`

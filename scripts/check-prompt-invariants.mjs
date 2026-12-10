@@ -291,7 +291,7 @@ export function checkPromptInvariants({ content, filePath, manifest, requirePlug
 
   if (requirePluginStep) {
     const checklist = (sectionContent(content, "Before you start").split("```")[1] ?? "").replace(/\s+/g, " ");
-    const installSection = sectionContent(content, "Add Clerk to your coding agent").replace(/\s+/g, " ");
+    const installSection = sectionContent(content, "Install the Clerk plugin").replace(/\s+/g, " ");
     if (!checklist.includes("for the coding agents on this machine")) {
       report("tell the user the plugin installs for the coding agents on this machine");
     }
@@ -308,7 +308,7 @@ export function checkPromptInvariants({ content, filePath, manifest, requirePlug
       if (
         command !== pluginInstallCommand ||
         type !== "code" ||
-        headings.at(-1) !== "Add Clerk to your coding agent"
+        headings.at(-1) !== "Install the Clerk plugin"
       ) {
         report(`use \`${pluginInstallCommand}\` in the plugin install section`, line);
       }

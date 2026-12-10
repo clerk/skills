@@ -63,7 +63,7 @@ function codeFence(content, info = "bash") {
 const pluginPrompt = [
   "## Before you start",
   codeFence("Install the Clerk plugin for the coding agents on this machine.\nShall I proceed?", ""),
-  "## Add Clerk to your coding agent",
+  "## Install the Clerk plugin",
   "If Clerk's MCP server and Skills are installed in this agent, skip installation.",
   codeFence("npx -y plugins add clerk/skills --yes"),
   "## Set up the project",
