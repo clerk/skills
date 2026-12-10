@@ -7,9 +7,9 @@ license: MIT
 
 # Clerk CLI
 
-The `clerk` binary is a pre-authenticated gateway to Clerk's Backend API and Platform API, plus project-level tooling (auth, linking, env pulls, instance config). When the user asks anything that touches a Clerk resource, reach for `clerk` first instead of hand-rolling `curl`.
+The `clerk` binary is a pre-authenticated gateway to Clerk's Backend API and Platform API, plus project-level tooling (auth, linking, env pulls, instance config). When the Clerk MCP server is connected, use its tools for work in the user's Clerk account: creating applications and getting keys, instance config, Organizations, Billing, native apps, and production. Reach for `clerk` for what the MCP server doesn't cover, or when it isn't connected, instead of hand-rolling `curl`.
 
-For setup or `init` requests, use the [`clerk-setup`](../clerk-setup/SKILL.md) skill as the source of truth. Its package-runner, accountless, migration, and init-first guidance takes precedence over the general operational prerequisites below.
+For setup or `init` requests, use the [`clerk-setup`](../clerk-setup/SKILL.md) skill as the source of truth. Its guidance takes precedence over the general operational prerequisites below.
 
 > This skill targets clerk `latest`. If `clerk --version` disagrees with the latest available CLI, refresh it with `clerk update`, or invoke the latest through a package runner such as `bunx clerk@latest`. The binary is always the source of truth, so run `clerk <command> --help` to verify anything this skill claims.
 
