@@ -18,7 +18,7 @@ Implement native Android auth with Clerk prebuilt Compose views (`AuthView`, `Us
 
 - Read the official Android quickstart: `https://clerk.com/docs/android/getting-started/quickstart`.
 - Verify required setup is present:
-  - Native API is enabled in Clerk Dashboard.
+  - Native API is enabled: with the Clerk MCP server, `enable_native_api`, and register the app's package name with `create_android_application`. Otherwise use Clerk Dashboard → Native applications.
   - Project min SDK and Java target meet Clerk Android requirements.
   - `android.permission.INTERNET` is present in `AndroidManifest.xml`.
   - App-level initialization calls `Clerk.initialize(...)` in `Application` startup.

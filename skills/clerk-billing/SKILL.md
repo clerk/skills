@@ -3,22 +3,22 @@ name: clerk-billing
 description: Clerk Billing for subscription management - render Clerk's PricingTable and in-app checkout drawer, configure subscription plans, seat-limit plans for B2B, feature entitlements with has(), and billing webhooks. Use for SaaS monetization, plan gating, checkout flows, trials, invoicing, and subscription lifecycle management.
 allowed-tools: WebFetch
 license: MIT
-compatibility: Requires NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY, and CLERK_WEBHOOK_SIGNING_SECRET. Billing must be enabled in Clerk Dashboard → Billing. Development instances can use the shared Clerk development gateway; production instances require a Stripe account for payment processing.
+compatibility: Requires NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY, and CLERK_WEBHOOK_SIGNING_SECRET. Billing must be enabled for the instance, through the Clerk MCP server, the Clerk CLI, or Clerk Dashboard → Billing. Development instances can use the shared Clerk development gateway; production instances require a Stripe account for payment processing.
 metadata:
   author: clerk
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # Billing
 
-> **STOP, prerequisite.** Billing must be enabled before any `<PricingTable />`, `<CheckoutButton />`, `has({ plan })`, or `has({ feature })` usage works. Two paths: (1) [Dashboard → Billing → Settings](https://dashboard.clerk.com/last-active?path=billing/settings), or (2) `clerk enable billing` (see "Agent-first: Programmatic billing config" below). Enabling auto-creates default `free_user` / `free_org` plans. Dev instances can use the shared Clerk development gateway (no Stripe account needed); production requires a Stripe account for payment processing only.
+> **STOP, prerequisite.** Billing must be enabled before any `<PricingTable />`, `<CheckoutButton />`, `has({ plan })`, or `has({ feature })` usage works. Use the Clerk MCP server's `patch_instance_config` when it is connected (see "Agent-first: Programmatic billing config" below). Without it, run `clerk enable billing`, or use [Dashboard → Billing → Settings](https://dashboard.clerk.com/last-active?path=billing/settings). Enabling auto-creates default `free_user` / `free_org` plans. Dev instances can use the shared Clerk development gateway (no Stripe account needed); production requires a Stripe account for payment processing only.
 >
 > **Note**: Billing APIs are still experimental. Pin your `@clerk/nextjs` and `clerk-js` package versions. See `clerk` skill for the supported version table.
 
 ## Quick Start
 
-1. **Enable Billing**, via [Dashboard → Billing → Settings](https://dashboard.clerk.com/last-active?path=billing/settings) or `clerk enable billing` (see Agent-first section). Skipping this throws `cannot_render_billing_disabled` in dev and renders empty in prod.
-2. **Create plans in the matching tab**, [Dashboard → Billing → Plans](https://dashboard.clerk.com/last-active?path=billing/plans). Two tabs, slugs scoped per tab, not movable after creation:
+1. **Enable Billing**, with the Clerk MCP server's `patch_instance_config` (see Agent-first section). Without it, use `clerk enable billing` or [Dashboard → Billing → Settings](https://dashboard.clerk.com/last-active?path=billing/settings). Skipping this throws `cannot_render_billing_disabled` in dev and renders empty in prod.
+2. **Create plans for the matching payer**, with `patch_instance_config` on the `billing` key (`payer_type` `user` or `org`) or in [Dashboard → Billing → Plans](https://dashboard.clerk.com/last-active?path=billing/plans). Two tabs in the Dashboard, slugs scoped per tab, not movable after creation:
    - **User Plans** → `<PricingTable />` (default `for="user"`)
    - **Organization Plans** → `<PricingTable for="organization" />`
 
@@ -31,6 +31,8 @@ metadata:
 
 ## Dashboard shortcuts
 
+For the developer, or when the Clerk MCP server isn't connected:
+
 | Action | URL |
 | --- | --- |
 | Enable Billing | `https://dashboard.clerk.com/last-active?path=billing/settings` |
@@ -42,9 +44,26 @@ metadata:
 
 The full billing config (enable toggles, plans, features, plan-feature attachments) is editable via PLAPI without touching the Dashboard. Useful for agents seeding plans, replicating config across instances, or version-controlling billing structure.
 
-Pre-req: project linked to the Clerk app (`clerk auth login` + `clerk link`, see `clerk-cli`). Billing is account-only — unlike orgs, it cannot be enabled on an unclaimed app; claim the app first.
+Billing is account-only — unlike orgs, it cannot be enabled on an unclaimed app; claim the app first.
+
+### Enable Billing and edit plans with the Clerk MCP server
+
+Use this when the Clerk MCP server is connected. Get the `application_id` from `list_applications` (match the project's publishable key), and leave `instance` as `development` unless the developer asks for production.
+
+1. Read the current config: `get_instance_config` with `keys: ["billing"]`, and `get_instance_config_schema` with the same keys for the shape of plans and features.
+2. Preview with `patch_instance_config` and `dry_run: true`. To enable Billing:
+
+   ```json
+   { "billing": { "user_enabled": true, "organization_enabled": true } }
+   ```
+
+   `user_enabled` creates the default `free_user` plan and `organization_enabled` creates `free_org`. `organization_enabled` needs Organizations enabled first (see `clerk-orgs`). Plans and features go under the same `billing` key.
+
+3. Apply the same patch without `dry_run`, then confirm the returned `after` values.
 
 ### Enable Billing via CLI
+
+Pre-req: project linked to the Clerk app (`clerk auth login` + `clerk link`, see `clerk-cli`).
 
 ```bash
 clerk enable billing                # both targets (default, auto-creates free_user + free_org plans)
@@ -384,13 +403,13 @@ export async function upgradeAction() {
 
 ## Error Signatures (diagnose fast)
 
-When you see any of these errors or symptoms, the fix is almost always a Dashboard toggle, not a code change. Do not start editing components.
+When you see any of these errors or symptoms, the fix is almost always an instance setting, not a code change. Do not start editing components.
 
 | Error / symptom | Root cause | Fix |
 | --- | --- | --- |
-| `Clerk: 🔒 The <PricingTable/> component cannot be rendered when billing is disabled.` (code: `cannot_render_billing_disabled`, dev only) | Billing is not enabled for this instance | Enable Billing at [dashboard.clerk.com → Billing → Settings](https://dashboard.clerk.com/last-active?path=billing/settings), or run `clerk enable billing`. |
+| `Clerk: 🔒 The <PricingTable/> component cannot be rendered when billing is disabled.` (code: `cannot_render_billing_disabled`, dev only) | Billing is not enabled for this instance | Enable Billing with the Clerk MCP server's `patch_instance_config` (`billing.user_enabled` or `billing.organization_enabled`). Without it, run `clerk enable billing` or use [dashboard.clerk.com → Billing → Settings](https://dashboard.clerk.com/last-active?path=billing/settings). |
 | `<PricingTable />` renders empty | No plans, OR plan in the wrong tab (User vs Organization), OR Billing not enabled | Create plan in matching tab; pass `for="organization"` for B2B; check Billing Settings |
-| Users can't subscribe to a personal plan on a B2C + B2B app | Membership required mode (default since 2025-08-22) disables personal accounts, signed-in users are forced into `choose-organization` and never land on a personal-subscription state | If you need personal + org subscriptions coexisting: Dashboard → Organizations settings → _Membership optional_ |
+| Users can't subscribe to a personal plan on a B2C + B2B app | Membership required mode (default since 2025-08-22) disables personal accounts, signed-in users are forced into `choose-organization` and never land on a personal-subscription state | If you need personal + org subscriptions coexisting, set Membership optional: `patch_instance_config` with `organization_settings.force_organization_selection: false`, or Dashboard → Organizations settings → _Membership optional_ |
 | Can't find a Features page | Features are per-plan, not global | Dashboard → Billing → Plans → click plan → Features |
 | `has({ plan: 'pro' })` always returns `false` after a successful checkout | Session token hasn't been refreshed to include the new plan | `await clerk.session?.reload()` or navigate to force a new session |
 | `has({ plan: 'pro' })` returns `false` before any subscribe attempt | Plan slug mismatch (case-sensitive), OR Billing not enabled, OR payment gateway not connected in production | Verify slug in Dashboard → Billing → Plans; confirm Billing → Settings shows enabled + connected gateway |

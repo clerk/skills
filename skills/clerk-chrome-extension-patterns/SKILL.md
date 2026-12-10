@@ -6,7 +6,7 @@ allowed-tools: WebFetch
 compatibility: Requires PLASMO_PUBLIC_CLERK_PUBLISHABLE_KEY (Plasmo prefix for public env vars) and CLERK_FRONTEND_API.
 metadata:
   author: clerk
-  version: 2.0.0
+  version: 2.1.0
   references:
     - references/sync-host.md
     - references/create-clerk-client.md
@@ -50,7 +50,7 @@ cd my-extension
 npm install @clerk/chrome-extension
 ```
 
-Enable **Native API** in Clerk Dashboard under Native applications. Required for all extension integrations.
+Enable the **Native API**. Required for all extension integrations. With the Clerk MCP server, call `enable_native_api`; otherwise use Clerk Dashboard → Native applications.
 
 `.env.development`:
 

@@ -1,7 +1,7 @@
 {
   "name": "clerk",
   "version": "1.0.0",
-  "description": "Add authentication and user management with Clerk. Skills for setup, framework patterns, organizations, billing, webhooks, and testing, plus the Clerk MCP server.",
+  "description": "Add authentication and user management with Clerk. The Clerk MCP server creates your app, gets its keys, and takes it to production from your agent, with skills for setup, framework patterns, organizations, billing, webhooks, and testing.",
   "author": {
     "name": "Clerk",
     "email": "ai@clerk.dev",
@@ -38,8 +38,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Clerk",
-    "shortDescription": "Clerk auth, organizations, billing, and framework guidance",
-    "longDescription": "Add authentication and user management with Clerk. Skills for setup, framework patterns, organizations, billing, webhooks, and testing, plus the Clerk MCP server.",
+    "shortDescription": "Add Clerk auth from your agent with the Clerk MCP server",
+    "longDescription": "Add authentication and user management with Clerk. The Clerk MCP server creates your app, gets its keys, and takes it to production from your agent, with skills for setup, framework patterns, organizations, billing, webhooks, and testing.",
     "developerName": "Clerk",
     "category": "Coding",
     "capabilities": [
@@ -52,8 +52,8 @@
     "termsOfServiceURL": "https://clerk.com/legal/website-terms",
     "defaultPrompt": [
       "Add Clerk auth to my Next.js app",
-      "Set up organizations for my B2B app",
-      "Sync users to Postgres via Clerk webhooks"
+      "Add Organizations so my users can invite their team",
+      "Take my Clerk app to production"
     ],
     "brandColor": "#6C47FF",
     "composerIcon": "./assets/clerk-logo.svg",
