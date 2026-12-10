@@ -64,7 +64,7 @@ const pluginPrompt = [
   "## Before you start",
   codeFence("Install the Clerk plugin for the coding agents on this machine.\nShall I proceed?", ""),
   "## Install the Clerk plugin",
-  "If the Clerk plugin is installed in this agent, skip installation.",
+  "If Clerk's MCP server and Skills are installed in this agent, skip installation.",
   codeFence("npx -y plugins add clerk/skills --yes"),
   "## Set up the project",
   codeFence("npx -y clerk@latest init"),
@@ -104,7 +104,7 @@ test("requires a consent question in the user-facing checklist", () => {
 test("requires the installed-plugin skip condition", () => {
   assertPluginViolation(
     pluginPrompt.replace(
-      "If the Clerk plugin is installed in this agent, skip installation.",
+      "If Clerk's MCP server and Skills are installed in this agent, skip installation.",
       "Skip if Clerk MCP tools are available.",
     ),
     "skip plugin installation when the plugin is installed",

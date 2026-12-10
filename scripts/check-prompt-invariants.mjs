@@ -16,7 +16,7 @@ import {
 export const PROMPT_PATH = "skills/clerk-setup/SKILL.md";
 const pluginInstallCommand = "npx -y plugins add clerk/skills --yes";
 const installedPluginCondition =
-  "If the Clerk plugin is installed in this agent, skip installation.";
+  "If Clerk's MCP server and Skills are installed in this agent, skip installation.";
 
 const frameworkQuickstartUrl =
   /https:\/\/clerk\.com\/docs\/[^\s`|)>]+\/getting-started\/quickstart[^\s`|)>]*/g;
