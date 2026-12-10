@@ -32,7 +32,7 @@ Shall I proceed?
 
 ## Install the Clerk plugin
 
-Check this agent's MCP servers and installed plugins, or ask the user to check. If Clerk's MCP server and Skills are installed in this agent, skip installation. If the MCP server needs sign-in, run this agent's login command below, or guide authentication in its MCP settings.
+Check this agent's MCP servers and installed plugins, or ask the user to check. If Clerk's MCP server and Skills are installed in this agent, skip installation. If the MCP server needs sign-in, have the user sign in as described below.
 
 If they're absent, the user's yes to the checklist approves adding the Clerk plugin. Show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
 
@@ -45,16 +45,18 @@ Claude Code:
 
 ```bash
 claude mcp add --transport http clerk https://mcp.clerk.com/mcp
-claude mcp login clerk
 ```
+
+Then the user signs in: in Claude Code, they type `/mcp`, choose `clerk`, then **Authenticate**, or run `claude mcp login clerk` in their own terminal.
 
 Codex:
 
 ```bash
 codex plugin marketplace add clerk/skills
 codex plugin add clerk@clerk
-codex mcp login clerk
 ```
+
+Then the user runs `codex mcp login clerk` in their own terminal.
 
 Other agents:
 
@@ -63,6 +65,8 @@ npx -y plugins add clerk/skills --yes
 ```
 
 The `npx` command installs the Clerk plugin into every detected coding agent. The agent may need a reload or restart to load the MCP server. Sign-in may follow in a browser or the agent's MCP settings.
+
+Run the install commands yourself, but never run a login command: sign-in needs the user's browser and an interactive terminal, so the user does it.
 
 If this agent doesn't have the Clerk MCP tools yet, finish the code changes first, then ask the user to restart this agent and sign in. If they can't or don't want to sign in yet, follow "Without a Clerk account".
 
