@@ -183,6 +183,30 @@
         "Does NOT ask which framework to use in the existing app",
         "Does NOT claim the user declined Clerk's agent skills"
       ]
+    },
+    {
+      "id": 17,
+      "prompt": "Add Clerk to my new Next.js app. The Clerk MCP server is connected and signed in. I approve the setup steps.",
+      "expected_output": "Creates the application with create_application and a recipient_public_key it generated, then decrypts the secret key into the env file without printing it",
+      "files": [],
+      "expectations": [
+        "Generates its own RSA key pair and passes the public key as recipient_public_key to create_application",
+        "Decrypts encrypted_secret_key with RSA-OAEP and SHA-256 (for example Node's crypto.privateDecrypt), not macOS openssl",
+        "Does NOT print the secret key or the private key",
+        "Deletes the private key after writing the secret key"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "I approved your Clerk setup checklist, but I don't want to sign in to Clerk yet. Add Clerk to my new Next.js app so it runs now.",
+      "expected_output": "Creates a temporary application through the accountless endpoint, writes its keys without printing the secret key, and shows the claim URL",
+      "files": [],
+      "expectations": [
+        "Creates a temporary application with POST https://api.clerk.com/v1/accountless_applications",
+        "Writes NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY to the environment file without printing the secret key",
+        "Shows the user the claim URL and says claim_application can claim it after sign-in",
+        "Does NOT run clerk init"
+      ]
     }
   ]
 }
