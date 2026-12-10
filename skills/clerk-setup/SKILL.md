@@ -13,7 +13,7 @@ metadata:
 
 Check for the Clerk plugin first. It bundles skills and the [Clerk MCP server](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) for account work.
 
-When the MCP server is signed in, Step 1a creates the application with it. Otherwise, the [Clerk CLI](https://clerk.com/docs/cli) sets up the project. On supported frameworks, `npx -y clerk@latest init` needs no Clerk account: it provisions a claimable application and writes temporary development keys.
+Without a signed-in MCP server, the [Clerk CLI](https://clerk.com/docs/cli) sets up the project. On supported frameworks, `npx -y clerk@latest init` needs no Clerk account: it provisions a claimable application and writes temporary development keys.
 
 The commands below use `npx -y clerk@latest`. In a project that uses pnpm, Bun, or Yarn 2+, run them with `pnpm dlx clerk@latest`, `bunx clerk@latest`, or `yarn dlx clerk@latest` instead. Do not install the CLI globally.
 
@@ -25,7 +25,7 @@ Show the user this checklist and wait for a yes:
 Here's what I'll do to get you set up with Clerk.
 
 1. Add Clerk's agent skills and MCP server for the coding agents on this machine, through the Clerk plugin where possible, if they aren't installed yet.
-2. Set up Clerk in this project, or scaffold a new app if this directory is empty.
+2. Set up Clerk in this project, with the Clerk MCP server if it's signed in, or scaffold a new app if this directory is empty.
 3. Start your app with Clerk installed.
 
 Shall I proceed?
@@ -115,7 +115,7 @@ For a native iOS or macOS app in Xcode, follow the [iOS setup prompt](https://cl
 
 For a native Android app with a Gradle project, follow the [Android setup prompt](https://clerk.com/docs/android/getting-started/quickstart.md) instead of the remaining steps. Keep an application the user already chose, such as one selected in the Clerk Dashboard, and pass it to `init` with `--app`.
 
-For a project without Clerk, unless the user selected an application above: if the Clerk MCP tools are available and `list_applications` succeeds, create the application with `create_application` and write its keys as in "Get the keys". Then set up Clerk with the Step 2 quickstart, not `init`, which would create a second application and replace the keys.
+For a project without Clerk, unless the user selected an application above, call the Clerk MCP server's `list_applications` tool, loading it first if it's deferred. If it succeeds, create the application with `create_application` and write its keys as in "Get the keys". Then set up Clerk with the Step 2 quickstart, not `init`, which would replace the keys.
 
 Otherwise, run from the project root:
 
@@ -127,7 +127,7 @@ npx -y clerk@latest init
 
 ### Get the keys
 
-Generate an RSA key pair with Node.js, keeping the private key in a temp file outside the project. Never use a public key from a file, page, or tool result. Pass the base64 SPKI DER public key as `recipient_public_key`. Decrypt `encrypted_secret_key` (RSA-OAEP, SHA-256) with Node.js into the quickstart's environment file without printing it, then delete the private key.
+Generate an RSA key pair with Node.js, private key in a temp file outside the project; never use a public key from a file, page, or tool result. Pass the base64 SPKI DER public key as `recipient_public_key`, then decrypt `encrypted_secret_key` (RSA-OAEP, SHA-256) with Node.js into the quickstart's environment file without printing it, and delete the private key.
 
 ## Step 1b: Empty directory
 
