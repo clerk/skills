@@ -24,14 +24,14 @@ Most AI coding agents default to running shell commands in a sandbox where the u
 - **Outbound network access to Clerk**: every Backend and Platform API call.
 - **Browser + localhost OAuth callback**: `clerk auth login` needs both.
 
-In agent mode, the CLI now does a **best-effort warn-once check** at the host-sensitive library boundaries. When it detects that host-only Clerk state or system capabilities are unavailable, it emits:
+In agent mode, the CLI warns once when host-only Clerk state or system capabilities look unavailable:
 
 ```text
 Host-only Clerk state or system capabilities may be unavailable in agent mode. This may be a sandboxed run.
 Re-run this command on the host shell before trusting auth, link, env, or API failures.
 ```
 
-Treat that warning as authoritative. The command may continue, but any auth, link, env, config, API, browser, or OAuth callback failure from that invocation is untrusted until you rerun the same command on the host.
+Treat that warning as authoritative: any auth, link, env, config, API, browser, or OAuth callback failure from that run is untrusted until you rerun it on the host.
 
 **Prefer these commands on the user's host shell, not in a sandbox:**
 
