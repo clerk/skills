@@ -8,7 +8,7 @@ license: MIT
 
 1. Install a `@clerk/mcp-tools` version at or above `1.1.0` with the framework's packages below. Import from its framework subpath (`/express`, `/hono`, `/next`, or `/fetch` for Cloudflare Workers), and from `/server` in code shared between adapters.
 2. Register the server's public URL with Clerk through the [clerk-cli MCP-server recipe](../clerk-cli/references/recipes.md#your-own-mcp-server). Use the URL it registers, path included, as `resourceUrl`.
-3. Set `CLERK_SECRET_KEY` and the publishable key in the server environment: `CLERK_PUBLISHABLE_KEY` for Express and Hono, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` for Next.js. A Next.js app that passes its keys to `clerkMiddleware()` or runs keyless passes `clerkClient: () => clerkClient()` from `@clerk/nextjs/server` in the options instead, and keeps `/mcp` in the middleware's `matcher` so that client gets the middleware's keys.
+3. Set `CLERK_SECRET_KEY` and the publishable key in the server environment: `CLERK_PUBLISHABLE_KEY` for Express and Hono, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` for Next.js. If Next.js middleware supplies the keys (including keyless mode), pass `clerkClient: () => clerkClient()` from `@clerk/nextjs/server` to `clerkInstrumentHandler` and keep `/mcp` in the middleware's `matcher` for token verification. Both metadata handlers still need `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` set for the same Clerk instance.
 4. Mount the metadata and MCP routes below with one shared options object, so the metadata's `resource` is the URL the MCP route checks.
 5. Confirm the server works as [Verify](#verify) describes.
 
@@ -16,7 +16,7 @@ The instrumented handler verifies the token itself. Mount it as the only auth on
 
 ## Express and Hono
 
-Both adapters serve an MCP SDK 2.x server from `@modelcontextprotocol/server`. Share the server factory and options:
+Both examples use `createMcpHandler` from `@modelcontextprotocol/server`, available in SDK 2.3.0 and later. Share the server factory and options:
 
 ```ts
 // server.ts
@@ -36,7 +36,7 @@ export function createServer() {
 ### Hono
 
 ```bash
-npm install @clerk/mcp-tools hono @clerk/backend @modelcontextprotocol/server
+npm install @clerk/mcp-tools hono @clerk/backend @modelcontextprotocol/server@^2.3.0
 ```
 
 ```ts
@@ -62,7 +62,7 @@ export default app
 ### Express
 
 ```bash
-npm install @clerk/mcp-tools @clerk/express express@5 @modelcontextprotocol/server @modelcontextprotocol/node
+npm install @clerk/mcp-tools @clerk/express express@5 @modelcontextprotocol/server@^2.3.0 @modelcontextprotocol/node
 ```
 
 Mount the handlers after `express.json()`:
@@ -141,11 +141,11 @@ On Cloudflare Workers, import from `@clerk/mcp-tools/fetch`: `createClerkMcpWork
 
 ## Verify
 
-The server is done when all of these hold:
+Discovery and listing are public by default. Use an MCP client to send `tools/call` to `/mcp` for a registered tool that `publicAccess` does not expose:
 
-- An unauthenticated request to `/mcp` gets `401` with a `WWW-Authenticate: Bearer` challenge whose `resource_metadata` is the metadata URL.
+- Without a token, the call gets `401` with a `WWW-Authenticate: Bearer` challenge whose `resource_metadata` points to the metadata URL ([RFC 9728 §5.1](https://www.rfc-editor.org/rfc/rfc9728.html#section-5.1)).
 - That URL answers `200` with `resource` equal to `resourceUrl`.
-- A token issued for another resource is rejected.
-- A valid token for this resource reaches a tool.
+- With a token issued for another resource, the same call is rejected.
+- With a valid token for this resource and the required scopes, the same call reaches the tool.
 
 After deploying, run the `clerk agents mcp check` step of the [clerk-cli MCP-server recipe](../clerk-cli/references/recipes.md#your-own-mcp-server).
