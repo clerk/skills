@@ -96,7 +96,7 @@ Org settings (enable toggle, membership cap, admin delete, domains) are patchabl
 
 ### Enable Organizations + settings with the Clerk MCP server
 
-Use this when the Clerk MCP server is connected. Get the `application_id` from `list_applications` (match the project's publishable key), and leave `instance` as `development` unless the developer asks for production. Enabling Organizations turns on forced organization selection unless the patch says otherwise, so always send `force_organization_selection`: `true` for `Membership required`, `false` for `Membership optional`.
+Use this when the Clerk MCP server is connected. Get the `application_id` from `list_applications` (match the project's publishable key), and leave `instance` as `development` unless the developer asks for production. Set the Membership mode with `force_organization_selection` (`true` for `Membership required`, `false` for `Membership optional`) only when `get_instance_config` returns that field. Apps without the choose-organization session task leave it out of the config and reject it, and `dry_run` doesn't catch that, so omit it there.
 
 1. Read the current settings: `get_instance_config` with `keys: ["organization_settings"]`.
 2. Preview the patch: `patch_instance_config` with `dry_run: true` and a config like:
@@ -105,7 +105,6 @@ Use this when the Clerk MCP server is connected. Get the `application_id` from `
    {
      "organization_settings": {
        "enabled": true,
-       "force_organization_selection": false,
        "max_allowed_memberships": 50
      }
    }
