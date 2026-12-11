@@ -12,7 +12,7 @@
     {
       "name": "clerk",
       "source": "./",
-      "description": "Add authentication and user management with Clerk. Skills for setup, framework patterns, organizations, billing, webhooks, and testing, plus the Clerk MCP server."
+      "description": "Add authentication and user management with Clerk. The Clerk MCP server creates your app, gets its keys, and takes it to production from your agent, with skills for setup, framework patterns, organizations, billing, webhooks, and testing."
     }
   ],
   "renames": {

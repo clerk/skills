@@ -48,8 +48,8 @@ Rules:
 
 ## 3. Dashboard prerequisites
 
-- **Native API enabled**: Clerk Dashboard → **Native applications** (`https://dashboard.clerk.com/~/native-applications`). Required for native apps to talk to Clerk.
-- The auth strategies the app will use (email, phone/SMS, social providers) are enabled under **User & authentication**.
+- **Native API enabled**: required for native apps to talk to Clerk. With the Clerk MCP server, call `enable_native_api` when `list_native_applications` reports `native_api_enabled: false`. Otherwise, Clerk Dashboard → **Native applications** (`https://dashboard.clerk.com/~/native-applications`).
+- The auth strategies the app will use (email, phone/SMS, social providers) are enabled. Check and change them with the Clerk MCP server's `get_instance_config` and `patch_instance_config`, or under **User & authentication** in the Dashboard.
 
 ## 4. Config plugin
 
