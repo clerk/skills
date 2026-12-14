@@ -11,7 +11,7 @@ compatibility: Requires CLERK_WEBHOOK_SIGNING_SECRET (svix signing secret from C
 
 # Webhooks
 
-Output complete, working webhook handlers with `verifyWebhook(req)` verification in every handler.
+Output complete, working webhook handlers with `verifyWebhook()` verification in every handler.
 
 ## When to Use Webhooks
 
@@ -25,7 +25,7 @@ Do NOT rely on webhook delivery as part of a synchronous flow such as onboarding
 
 ## Verify Every Webhook
 
-Use `verifyWebhook(req)` from the framework-specific package (`@clerk/nextjs/webhooks`, `@clerk/express/webhooks`, etc.). It reads `CLERK_WEBHOOK_SIGNING_SECRET` automatically and throws on bad signatures. Skipping verification, even for notification-only handlers, exposes the endpoint to spoofed events.
+Use `verifyWebhook()` from the framework-specific package (`@clerk/nextjs/webhooks`, `@clerk/express/webhooks`, `@clerk/hono/webhooks`, etc.). Pass the framework's request, or the Hono context. It reads `CLERK_WEBHOOK_SIGNING_SECRET` automatically and throws on bad signatures. Skipping verification, even for notification-only handlers, exposes the endpoint to spoofed events.
 
 ## Keep the Webhook Route Unprotected
 
@@ -203,7 +203,7 @@ export async function POST(req: NextRequest) {
 
 ## Other Frameworks
 
-For Express, Astro, Fastify, Nuxt, React Router, and TanStack Start, use the framework-specific `verifyWebhook` adapter. Each Clerk SDK package ships its own (`@clerk/express/webhooks`, `@clerk/astro/webhooks`, `@clerk/fastify/webhooks`, etc.).
+For Express, Astro, Fastify, Hono, Nuxt, React Router, and TanStack Start, use the framework-specific `verifyWebhook` adapter. Each Clerk SDK package ships its own (`@clerk/express/webhooks`, `@clerk/astro/webhooks`, `@clerk/fastify/webhooks`, `@clerk/hono/webhooks`, etc.).
 
 See `references/frameworks.md` for full handler examples per framework.
 
@@ -320,7 +320,7 @@ Add the printed relay URL (`https://webhooks.clerk.com/in/c_.../`) as a webhook 
 
 | Reference | Description |
 | --- | --- |
-| `references/frameworks.md` | Webhook handler examples for Express, Astro, Fastify, Nuxt, React Router, TanStack Start |
+| `references/frameworks.md` | Webhook handler examples for Express, Astro, Fastify, Hono, Nuxt, React Router, TanStack Start |
 
 ## See Also
 

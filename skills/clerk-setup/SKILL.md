@@ -145,7 +145,7 @@ npx -y clerk@latest init --framework <framework> --pm <package-manager>
 
 `init` creates the app in a new subdirectory, such as `my-clerk-next-app`, not in the current directory. Run the remaining steps from that subdirectory.
 
-`init` can create Next.js, React Router, Astro, Nuxt, TanStack Start, React, Vue, JavaScript/Vite, and Expo apps. For Express or Fastify, create the project with that platform's own tooling first, then follow Step 1a.
+`init` can create Next.js, React Router, Astro, Nuxt, TanStack Start, React, Vue, JavaScript/Vite, and Expo apps. Scaffold Express, Fastify, or Hono with framework tooling. Follow Step 1a.
 
 ## Step 1c: Accountless development keys
 
@@ -170,6 +170,7 @@ Use the matching direct quickstart:
 - [Expo](https://clerk.com/docs/expo/getting-started/quickstart.md?manual=1)
 - [Express](https://clerk.com/docs/expressjs/getting-started/quickstart.md?manual=1)
 - [Fastify](https://clerk.com/docs/fastify/getting-started/quickstart.md?manual=1)
+- [Hono](https://clerk.com/docs/hono/getting-started/quickstart.md?manual=1)
 - [iOS](https://clerk.com/docs/ios/getting-started/quickstart.md?manual=1)
 - [Android](https://clerk.com/docs/android/getting-started/quickstart.md?manual=1)
 - [Chrome extension](https://clerk.com/docs/chrome-extension/getting-started/quickstart.md?manual=1)
@@ -178,7 +179,7 @@ For everything else, use [Clerk's llms.txt](https://clerk.com/llms.txt).
 
 ## Step 3: Add visible auth controls
 
-Skip this step for backend-only projects, such as Express or Fastify APIs. For Expo, iOS, and Android, use the native components from the matching quickstart instead.
+Skip this step for backend-only Express, Fastify, and Hono APIs. For Expo, iOS, and Android, follow their quickstarts for native controls.
 
 A web app needs sign-in, sign-up, and signed-in user controls, worked into the existing layout or navigation. If they already exist, adapt them instead of duplicating.
 
