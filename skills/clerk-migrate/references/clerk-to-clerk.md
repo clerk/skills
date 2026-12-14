@@ -5,12 +5,14 @@ Moving users between Clerk instances. Development → production is the common c
 ## The commands
 
 ```sh
-clerk migrate export clerk --instance dev                        # prints a run ID
+clerk migrate export clerk --instance dev                        # prints a run ID; no passwords, TOTP or backup codes
 clerk migrate import <export-run-id> --instance prod --dry-run
 clerk migrate import <export-run-id> --instance prod --yes       # after the user says yes
+
+clerk migrate import users.csv --source clerk --instance prod --dry-run   # a Dashboard CSV: keeps passwords, TOTP and backup codes
 ```
 
-`--instance` picks the instance per command, so there is **no key swapping**. Do not comment keys in and out of a `.env` file, do not ask the user to paste two secret keys, and do not call `/v1/instance` yourself. `--instance dev|prod|<instance_id>` is the whole mechanism, as long as the key comes from the linked project or `--app`. An exported `CLERK_SECRET_KEY` outranks the linked project and names its own instance, so a `--instance` that disagrees with it exits `2`: ask the user to unset it for these commands. The export envelope names its source, so the import needs no `--source`.
+`--instance` picks the instance per command, so there is **no key swapping**. Do not comment keys in and out of a `.env` file, do not ask the user to paste two secret keys, and do not call `/v1/instance` yourself. `--instance dev|prod|<instance_id>` is the whole mechanism, as long as the key comes from the linked project or `--app`. An exported `CLERK_SECRET_KEY` outranks the linked project and names its own instance, so a `--instance` that disagrees with it exits `2`: ask the user to unset it for these commands. The export envelope names its source, so the import needs no `--source`. A Dashboard CSV needs `--source clerk`.
 
 To move between two different **applications**, pass `--app` as well:
 
@@ -33,11 +35,13 @@ The `clerk` source carries more than any other, because both ends share a schema
 - `created_at`, so users keep their original signup dates
 - `legal_accepted_at`, `banned`, and the organization and self-delete permissions
 
-**Passwords and MFA do not survive `clerk migrate export clerk`.** The Backend API never returns password digests, TOTP secrets, or backup codes. Say this before the migration:
+**`clerk migrate export clerk` carries no passwords, TOTP secrets or backup codes.** It reads the Backend API, which returns only the `*_enabled` booleans. Only a [Clerk Dashboard user export](https://clerk.com/docs/guides/development/migrating/export-from-clerk) carries them: its CSV has `password_digest`, `password_hasher`, `totp_secret` and `backup_codes` (each user's unused backup codes as bcrypt digests joined with `|`; plaintext codes are never exported). Import it with `--source clerk`. It carries no metadata, bans or legal acceptance, though.
 
-> Users who signed in with a password on the source instance will need to use "Forgot password" on the destination.
+Say this before exporting, even when no user has a password:
 
-The export's field coverage report shows the size of that gap. A Clerk Dashboard export does carry digests and TOTP secrets; import it with `--source clerk`. It carries no metadata, bans or legal acceptance, though.
+> `clerk migrate export clerk` can't copy passwords, authenticator apps (TOTP) or backup codes. Users who signed in with a password will need "Forgot password" on the destination, and users with two-factor authentication will need to set it up again. A Clerk Dashboard export keeps all three, but loses metadata, bans and legal acceptance.
+
+The export's coverage report counts only password users, and the CLI warns only when some user has a password, so an instance whose users have MFA but no password gets no warning. Before importing a Dashboard CSV, turn on authenticator apps and backup codes on the destination, or the checks reject the users who have them ([checks.md](checks.md#rejected), reason 6). An older `clerk` binary rejects a Dashboard CSV user with exactly one unused backup code as `invalid: … expected array, received string`: run `clerk update` and dry-run again.
 
 **Social sign-ins are not copied.** Enable the same providers on the destination; Clerk links a returning user by verified email.
 
@@ -63,8 +67,8 @@ Every imported user carries `external_id` set to their Clerk user ID on the sour
 ## Flow
 
 1. Confirm which instance is the source instance and which is the destination. Ask if there is any doubt.
-2. Export from the source instance with `--instance` (and `--app`), and report the count and coverage.
-3. Tell the user passwords and MFA are not included.
+2. Before running anything, give the user the warning above and ask them to choose: a Dashboard CSV keeps passwords, TOTP secrets and backup codes; `export clerk` keeps metadata, bans and legal acceptance. The choice is final once users are imported: a second import of the same users is rejected as already in the instance, and only `clerk migrate undo` reverses the first.
+3. For `export clerk`, export from the source instance with `--instance` (and `--app`), and report the count and coverage. For a Dashboard CSV, have the user download it from the source instance and pass the file with `--source clerk`.
 4. Dry-run the import against the destination and relay the checks. They catch an identifier the destination requires but the source instance did not collect.
 5. Get a yes, then import with `--yes`. For a production destination, consider handing the command to the human instead.
 6. Report created, failed and skipped counts from `clerk migrate runs <run-id>`.

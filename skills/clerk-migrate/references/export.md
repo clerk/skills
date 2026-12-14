@@ -43,7 +43,7 @@ The default `.clerk/` folder is gitignored automatically; a `-o`, `--runs-dir` o
 
 | Platform | Credentials | Environment variables | Passwords |
 | --- | --- | --- | --- |
-| `clerk` | Resolved by the CLI, or `--secret-key` / `--app` / `--instance` | `CLERK_SECRET_KEY` | **Not exportable** |
+| `clerk` | Resolved by the CLI, or `--secret-key` / `--app` / `--instance` | `CLERK_SECRET_KEY` | **Not exportable** (a Dashboard CSV carries them: [Clerk to Clerk](clerk-to-clerk.md)) |
 | `auth0` | `--domain`, `--client-id`, `--client-secret` | `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | **Not exportable** |
 | `workos` | `--api-key` (the `sk_…` secret key) | `WORKOS_API_KEY` | Only with `--password-hashes <csv>` from WorkOS support |
 | `supabase` | `--db-url` (Postgres only) | `SUPABASE_DB_URL` | bcrypt or argon2, per user |
@@ -70,7 +70,7 @@ Field coverage
 
 Three platforms' APIs never return passwords, **Clerk, Auth0 and WorkOS**, and each shows it differently:
 
-- **Clerk** counts the users who _have_ a password (`password_enabled`), labelled "not exportable", and warns when any user has one.
+- **Clerk** counts the users who _have_ a password (`password_enabled`), labelled "not exportable", and warns when any user has one. It has no TOTP or backup-code row and no MFA warning: after every `clerk` export, tell the user both are missing too.
 - **Auth0** has no password row. It warns on every export that found users.
 - **WorkOS** shows `✗ 0/N have a password hash (needs --password-hashes)` without the support CSV, and warns on every export that found users.
 
@@ -80,7 +80,7 @@ Three platforms' APIs never return passwords, **Clerk, Auth0 and WorkOS**, and e
 clerk migrate export clerk --app app_source123 --instance dev
 ```
 
-Pages the whole instance 500 users at a time. **Password digests, TOTP secrets and backup codes are never returned by the API** — only the `*_enabled` booleans. Users who signed in with a password reset it on the destination.
+Pages the whole instance 500 users at a time. **Password digests, TOTP secrets and backup codes are never returned by the API** — only the `*_enabled` booleans. Users who signed in with a password reset it on the destination, and users with an authenticator app or backup codes set up MFA again. **Before exporting, offer the Clerk Dashboard CSV instead**: it is the only export that carries password digests, TOTP secrets and backup codes, but it has no metadata, bans or legal acceptance. See [Clerk to Clerk](clerk-to-clerk.md).
 
 **Name the source instance.** `--secret-key`, `--app`, `--instance` or an exported `CLERK_SECRET_KEY` are taken as-is. Without one, a human gets a picker of every instance on their account, and an **agent, `--json` or `-y` run exits `2`**, because what the CLI resolves on its own is usually the linked project, which is usually the migration's destination.
 
