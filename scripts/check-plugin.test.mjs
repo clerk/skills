@@ -331,6 +331,22 @@ test("rejects category folders and mismatched skill names", () => {
   ]);
 });
 
+test("rejects frontmatter that isn't valid YAML", () => {
+  const repo = validRepo();
+  repo.skills.push(
+    {
+      directory: "clerk-nextjs-patterns",
+      content:
+        "---\nname: clerk-nextjs-patterns\ncompatibility: Requires @clerk/backend 3.36.0+ (Core 2: 2.35.0+).\n---\n",
+    },
+    { directory: "clerk-orgs", content: "# No frontmatter\n" },
+  );
+  assert.deepEqual(checkPlugin(repo), [
+    "skills/clerk-nextjs-patterns: frontmatter isn't valid YAML: Nested mappings are not allowed in compact mappings at line 2, column 16:",
+    "skills/clerk-orgs: no YAML frontmatter",
+  ]);
+});
+
 test("rejects an empty skills folder", () => {
   const repo = validRepo();
   repo.skills = [];

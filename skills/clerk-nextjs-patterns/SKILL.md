@@ -3,10 +3,10 @@ name: clerk-nextjs-patterns
 description: Advanced Next.js patterns - middleware, Server Actions, caching with Clerk.
 license: MIT
 allowed-tools: WebFetch
-compatibility: Requires NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY. For manual JWT verification (standalone API servers without Clerk middleware), additionally requires CLERK_JWT_KEY or CLERK_PEM_PUBLIC_KEY.
+compatibility: 'Requires NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY. For manual JWT verification (standalone API servers without Clerk middleware), additionally requires CLERK_JWT_KEY or CLERK_PEM_PUBLIC_KEY. On instances with 3072-bit signing keys, CLERK_JWT_KEY needs @clerk/backend 3.36.0+ (Core 2: 2.35.0+).'
 metadata:
   author: clerk
-  version: 2.2.0
+  version: 2.2.1
 ---
 
 # Next.js Patterns
@@ -160,6 +160,7 @@ Use `next build --debug-prerender` to list every failing route. A plain `next bu
 | Mutations bypass auth | Unprotected Server Action | Check `auth()` at start of action |
 | Protected page returns 200, not 307, while signed out | The redirect happened after streaming started (e.g. under a `loading.tsx`) | Confirm the body redirects to sign-in and has no protected data. Keep the check in the page |
 | Wrong HTTP error code | Confused 401/403 | 401 = not signed in, 403 = no permission |
+| Every user looks signed out, `token-invalid-signature` in logs | `clerkMiddleware({ jwtKey })` on an instance with a 3072-bit key, and the resolved `@clerk/backend` is older than 3.36.0 (Core 2: 2.35.0) | Update to `@clerk/nextjs` 7.11.0+ (Core 2: 6.39.11+). Refreshing the lockfile is enough within the semver range. Or remove `jwtKey` to verify with the secret key |
 
 ## Session Tokens & Custom JWTs
 
@@ -253,6 +254,10 @@ try {
   return res.status(401).json({ error: 'Invalid token' })
 }
 ```
+
+Signing key size differs per instance, and newer instances use 3072-bit keys. `jwtKey` accepts them from `@clerk/backend` 3.36.0. Older versions reject every token on those instances with `token-invalid-signature`. This snippet imports `@clerk/backend` directly, so bump that dependency to `^3.36.0`, or pass `secretKey: process.env.CLERK_SECRET_KEY` instead of `jwtKey`. That works on every version but fetches the JWKS over the network.
+
+> **Core 2 ONLY (skip if current SDK):** bump the direct `@clerk/backend` to `^2.35.0`. `@clerk/backend` 1.x has no such release: move to `^2.35.0` or later, or use `secretKey`.
 
 **Using `jsonwebtoken`** (when you can't use `@clerk/backend`):
 

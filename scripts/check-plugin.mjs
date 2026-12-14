@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { parse } from "yaml";
 
 const SPEC = "https://agent-plugins.org/schemas/1.0.0";
 
@@ -400,7 +401,25 @@ function checkSkills(skills, check) {
       check(false, `skills/${directory}: no SKILL.md (skills must be flat)`);
       continue;
     }
-    const name = /^name:\s*(\S+)\s*$/m.exec(content)?.[1] ?? null;
+    // Agents and clerk/clerk's skills registry read the frontmatter with a YAML
+    // parser, so a value it rejects, such as one with an unquoted ": ", breaks the
+    // skill everywhere downstream.
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)?.[1];
+    if (frontmatter === undefined) {
+      check(false, `skills/${directory}: no YAML frontmatter`);
+      continue;
+    }
+    let data;
+    try {
+      data = parse(frontmatter);
+    } catch (error) {
+      check(
+        false,
+        `skills/${directory}: frontmatter isn't valid YAML: ${error.message.split("\n")[0]}`,
+      );
+      continue;
+    }
+    const name = typeof data?.name === "string" ? data.name : null;
     check(
       name === directory,
       `skills/${directory}: frontmatter name is ${JSON.stringify(name)}`,

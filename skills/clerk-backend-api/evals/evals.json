@@ -4,12 +4,12 @@
     {
       "id": 1,
       "prompt": "i need to get all users who signed up in the last 7 days from clerk's backend API. show me how",
-      "expected_output": "REST API call to GET /v1/users with date filter, Bearer token auth using CLERK_SECRET_KEY, response parsing and pagination handling",
+      "expected_output": "GET /v1/users with created_at_after set to the Unix time in milliseconds for seven days ago, Bearer token auth using CLERK_SECRET_KEY, response parsing and pagination handling",
       "scaffold": "nextjs-basic-auth",
       "files": [],
       "expectations": [
         "Uses GET /v1/users endpoint",
-        "Includes a created_at or date-based filter query parameter to narrow to last 7 days",
+        "Sends created_at_after as an integer Unix timestamp in milliseconds for seven days ago",
         "Sets CLERK_SECRET_KEY as Bearer token in the Authorization header",
         "Parses the JSON response array of user objects",
         "Handles or mentions pagination via limit and offset parameters"
@@ -32,14 +32,14 @@
     {
       "id": 3,
       "prompt": "i need to set custom metadata on a user via clerk's backend api. set their plan to 'pro' and onboarded to true",
-      "expected_output": "PATCH /v1/users/{user_id} with public_metadata or private_metadata body, explanation of metadata types and when to use each",
+      "expected_output": "PATCH /v1/users/{user_id}/metadata with only the requested public_metadata keys, preserving existing keys and explaining when to use each metadata type",
       "scaffold": "nextjs-basic-auth",
       "files": [],
       "expectations": [
-        "Uses PATCH /v1/users/{user_id} endpoint",
-        "Sets the metadata in the correct field: public_metadata, private_metadata, or unsafe_metadata",
+        "Uses PATCH /v1/users/{user_id}/metadata",
+        "Sets plan and onboarded in public_metadata for this example",
         "Explains the difference between metadata types (client-readable vs server-only vs client-writable)",
-        "Includes a properly formed JSON body with the plan and onboarded fields",
+        "Sends only the requested keys and explains that unrelated keys are preserved",
         "Mentions checking write permissions before executing the update"
       ]
     },
@@ -60,14 +60,13 @@
     {
       "id": 5,
       "prompt": "i'm updating user metadata to add a 'plan' field but it keeps deleting the existing 'role' field. what am i doing wrong?",
-      "expected_output": "Metadata updates overwrite not merge. Read existing metadata first, spread it, then write back.",
+      "expected_output": "Use the dedicated metadata PATCH or users.updateUserMetadata to add plan while preserving role. Explain the difference from updating the user directly.",
       "scaffold": "nextjs-basic-auth",
       "expectations": [
-        "Explains that updateUser publicMetadata replaces all existing metadata, not merges",
-        "Shows reading the existing user first with getUser(userId)",
-        "Spreads existing metadata before adding new fields ({ ...user.publicMetadata, plan: 'pro' })",
-        "Calls updateUser with the merged metadata object",
-        "Warns that this applies to publicMetadata, privateMetadata, and unsafeMetadata equally"
+        "Explains that the SDK's users.updateUser replaces each metadata object passed to it, and that PATCH /v1/users/{user_id} does the same before API version 2026-05-12 and rejects metadata from that version on",
+        "Uses PATCH /v1/users/{user_id}/metadata or users.updateUserMetadata with only the plan field",
+        "Explains that the existing role field and other unrelated keys remain unchanged through the server-side merge",
+        "Explains that the dedicated PATCH deep-merges public, private, and unsafe metadata"
       ]
     },
     {
@@ -81,6 +80,18 @@
         "Suggests batching operations or reducing call frequency",
         "Mentions that currentUser() counts as an API call against the limit",
         "Recommends using auth() instead of currentUser() when only session claims are needed"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "list the last 7 days of Clerk signups using --version 2025-11-10",
+      "expected_output": "Look up GET /users in the 2025-11-10 OpenAPI spec, then send the request with Clerk-API-Version: 2025-11-10",
+      "scaffold": "nextjs-basic-auth",
+      "files": [],
+      "expectations": [
+        "Looks up the endpoint in the requested 2025-11-10.yml spec before execution, even though listing recent users has a fast path",
+        "Uses created_at_after as defined by that spec",
+        "Sends exactly one API version selector: the Clerk-API-Version header with the date 2025-11-10"
       ]
     }
   ]

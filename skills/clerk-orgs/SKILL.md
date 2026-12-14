@@ -397,18 +397,17 @@ For tier-based seat limits tied to a subscription, use a seat-limited Billing Pl
 
 When Clerk Billing is enabled, `has({ permission: 'org:posts:edit' })` returns `false` if the Feature associated with that permission is not included in the organization's active Plan — even if the user has the Permission assigned via their role. Ensure the Feature is attached to the active Plan in Dashboard → Billing → Plans → Features.
 
-### Metadata updates REPLACE, not merge
+### `updateOrganization()` REPLACES metadata
 
-`updateOrganization({ publicMetadata })` overwrites all public metadata. Read first, spread, then write:
+Passing `publicMetadata` or `privateMetadata` to `updateOrganization()` is deprecated and overwrites the whole object. To change specific keys, use `updateOrganizationMetadata()`, which deep-merges:
 
 ```typescript
-const org = await clerk.organizations.getOrganization({ organizationId: orgId })
-await clerk.organizations.updateOrganization(orgId, {
-  publicMetadata: { ...org.publicMetadata, newField: 'value' },
+await clerk.organizations.updateOrganizationMetadata(orgId, {
+  publicMetadata: { newField: 'value' },
 })
 ```
 
-Applies identically to `privateMetadata` and to user metadata via `clerkClient.users.updateUser`.
+Set a key to `null` to remove it. For user metadata, use `clerk.users.updateUserMetadata()` the same way.
 
 ## Error Signatures (diagnose fast)
 
