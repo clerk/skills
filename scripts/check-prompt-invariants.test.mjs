@@ -20,6 +20,7 @@ const canonicalQuickstartPaths = [
   "expo",
   "expressjs",
   "fastify",
+  "hono",
   "ios",
   "js-frontend",
   "nextjs",
