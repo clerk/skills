@@ -145,7 +145,7 @@ npx -y clerk@latest init --framework <framework> --pm <package-manager>
 
 `init` creates the app in a new subdirectory, such as `my-clerk-next-app`, not in the current directory. Run the remaining steps from that subdirectory.
 
-`init` can create Next.js, React Router, Astro, Nuxt, TanStack Start, React, Vue, JavaScript/Vite, and Expo apps. Scaffold Express, Fastify, or Hono with framework tooling. Follow Step 1a.
+`init` can create Next.js, React Router, Astro, Nuxt, TanStack Start, React, Vue, JavaScript/Vite, and Expo apps. For Express, Fastify, or Hono, create the project with that platform's own tooling first, then follow Step 1a.
 
 ## Step 1c: Accountless development keys
 
@@ -155,7 +155,7 @@ Frameworks without accountless support need real API keys. There, `init` applies
 
 ## Step 2: Fall back to docs when init is incomplete
 
-If `init` reports the framework is unsupported or undetected, follow the quickstart instead. If it finishes but prints remaining steps, follow those, and use the matching quickstart for anything they don't cover.
+If `init` cannot detect or support the framework, follow its quickstart. If it prints remaining steps, follow them and use the quickstart for gaps.
 
 Use the matching direct quickstart:
 
@@ -179,7 +179,7 @@ For everything else, use [Clerk's llms.txt](https://clerk.com/llms.txt).
 
 ## Step 3: Add visible auth controls
 
-Skip this step for backend-only Express, Fastify, and Hono APIs. For Expo, iOS, and Android, follow their quickstarts for native controls.
+Skip this step for backend-only Express, Fastify, and Hono APIs. For Expo, iOS, and Android, use the native components from the matching quickstart instead.
 
 A web app needs sign-in, sign-up, and signed-in user controls, worked into the existing layout or navigation. If they already exist, adapt them instead of duplicating.
 
