@@ -1,6 +1,6 @@
 # Framework-Specific Webhook Handlers
 
-Each Clerk SDK package ships its own `verifyWebhook` adapter that accepts the framework's request or context and uses `CLERK_WEBHOOK_SIGNING_SECRET` automatically. Use the framework-specific import; do not roll your own with raw `svix`.
+Each Clerk SDK package ships its own `verifyWebhook` adapter that accepts the framework's request, Hono's context, or Nuxt's event, and uses `CLERK_WEBHOOK_SIGNING_SECRET` automatically. Use the framework-specific import; do not roll your own with raw `svix`.
 
 Same `WebhookEvent` payload shape across all frameworks. See SKILL.md for payload field reference and the full event catalog.
 
@@ -113,7 +113,7 @@ app.post('/api/webhooks', async (c) => {
 export default app
 ```
 
-Set `CLERK_WEBHOOK_SIGNING_SECRET` in the runtime environment. On Cloudflare Workers, `verifyWebhook(c)` reads it from the Worker binding.
+On Cloudflare Workers, `verifyWebhook(c)` reads `CLERK_WEBHOOK_SIGNING_SECRET` from the Worker's bindings. If the project has a `cloudflare.config.ts`, declare the secret in its `env` with `bindings.secret()`. For a deployed Worker, also add it as a Worker secret.
 
 ## Nuxt
 

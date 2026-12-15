@@ -155,9 +155,7 @@ Frameworks without accountless support need real API keys. There, `init` applies
 
 ## Step 2: Fall back to docs when init is incomplete
 
-If `init` cannot detect or support the framework, follow its quickstart. If it prints remaining steps, follow them and use the quickstart for gaps.
-
-Use the matching direct quickstart:
+If `init` can't detect or support the framework, follow its quickstart below. If it prints remaining steps, follow those, then use the quickstart for the rest:
 
 - [Next.js](https://clerk.com/docs/nextjs/getting-started/quickstart.md?manual=1)
 - [React](https://clerk.com/docs/react/getting-started/quickstart.md?manual=1)
@@ -179,7 +177,7 @@ For everything else, use [Clerk's llms.txt](https://clerk.com/llms.txt).
 
 ## Step 3: Add visible auth controls
 
-Skip this step for backend-only Express, Fastify, and Hono APIs. For Expo, iOS, and Android, use the native components from the matching quickstart instead.
+Skip this step for backend-only projects, such as Express, Fastify, or Hono APIs. For Expo, iOS, and Android, use the native components from the matching quickstart instead.
 
 A web app needs sign-in, sign-up, and signed-in user controls, worked into the existing layout or navigation. If they already exist, adapt them instead of duplicating.
 

@@ -25,7 +25,7 @@ Do NOT rely on webhook delivery as part of a synchronous flow such as onboarding
 
 ## Verify Every Webhook
 
-Use `verifyWebhook` from the framework-specific package (`@clerk/nextjs/webhooks`, `@clerk/express/webhooks`, `@clerk/hono/webhooks`, etc.). Pass the framework's request, or the Hono context. It reads `CLERK_WEBHOOK_SIGNING_SECRET` automatically and throws on bad signatures. Skipping verification, even for notification-only handlers, exposes the endpoint to spoofed events.
+Use `verifyWebhook` from the framework-specific package (`@clerk/nextjs/webhooks`, `@clerk/express/webhooks`, `@clerk/hono/webhooks`, etc.). Pass it the request, the context (`c`) in Hono, or the `event` in Nuxt. `verifyWebhook` reads `CLERK_WEBHOOK_SIGNING_SECRET` automatically (except in Astro, where you pass `signingSecret`) and throws on bad signatures. Skipping verification, even for notification-only handlers, exposes the endpoint to spoofed events.
 
 ## Keep the Webhook Route Unprotected
 
@@ -203,7 +203,7 @@ export async function POST(req: NextRequest) {
 
 ## Other Frameworks
 
-For Express, Astro, Fastify, Hono, Nuxt, React Router, and TanStack Start, use the framework-specific `verifyWebhook` adapter. Each Clerk SDK package ships its own (`@clerk/express/webhooks`, `@clerk/astro/webhooks`, `@clerk/fastify/webhooks`, `@clerk/hono/webhooks`, etc.).
+For Express, Astro, Fastify, Hono, Nuxt, React Router, and TanStack Start, use the framework-specific `verifyWebhook` adapter.
 
 See `references/frameworks.md` for full handler examples per framework.
 
@@ -312,7 +312,7 @@ const {
 clerk webhooks listen --token "$(clerk webhooks token)" --forward-to http://localhost:3000/api/webhooks
 ```
 
-Add the printed relay URL (`https://webhooks.clerk.com/in/c_.../`) as a webhook endpoint in the Dashboard — events don't flow until you do. `svix-*` headers are preserved, so `verifyWebhook` works against that endpoint's signing secret as usual. Flags, offline signature checks (`clerk webhooks verify`), and agent-mode behavior are in the `clerk-cli` skill. Without the CLI, tunnel `localhost:3000` yourself (`ngrok`, `localtunnel`, `Cloudflare Tunnel`) and add the public URL to the Dashboard endpoint.
+Add the printed relay URL (`https://webhooks.clerk.com/in/c_.../`) as a webhook endpoint in the Dashboard — events don't flow until you do. The relay preserves the `svix-*` headers, so `verifyWebhook` works with that endpoint's signing secret. Flags, offline signature checks (`clerk webhooks verify`), and agent-mode behavior are in the `clerk-cli` skill. Without the CLI, tunnel `localhost:3000` yourself (`ngrok`, `localtunnel`, `Cloudflare Tunnel`) and add the public URL to the Dashboard endpoint.
 
 **Production**: Update webhook endpoint URL to production domain. Copy `CLERK_WEBHOOK_SIGNING_SECRET` to production env vars.
 
