@@ -86,6 +86,19 @@ export default defineConfig({
       `${import.meta.env.WXT_CLERK_FRONTEND_API}/*`,
     ],
   }),
+  hooks: {
+    'build:before': (wxt) => {
+      if (
+        !import.meta.env.WXT_CLERK_PUBLISHABLE_KEY ||
+        !import.meta.env.WXT_CLERK_FRONTEND_API ||
+        !import.meta.env.WXT_CLERK_SYNC_HOST
+      ) {
+        throw new Error(
+          `Add WXT_CLERK_PUBLISHABLE_KEY, WXT_CLERK_FRONTEND_API, and WXT_CLERK_SYNC_HOST to your .env.${wxt.config.mode} file`,
+        )
+      }
+    },
+  },
 })
 ```
 

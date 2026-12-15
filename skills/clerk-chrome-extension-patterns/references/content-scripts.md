@@ -108,6 +108,15 @@ export default defineConfig({
     permissions: ['cookies', 'storage'],
     host_permissions: ['http://localhost/*', `${import.meta.env.WXT_CLERK_FRONTEND_API}/*`],
   }),
+  hooks: {
+    'build:before': (wxt) => {
+      if (!import.meta.env.WXT_CLERK_PUBLISHABLE_KEY || !import.meta.env.WXT_CLERK_FRONTEND_API) {
+        throw new Error(
+          `Add WXT_CLERK_PUBLISHABLE_KEY and WXT_CLERK_FRONTEND_API to your .env.${wxt.config.mode} file`,
+        )
+      }
+    },
+  },
 })
 ```
 

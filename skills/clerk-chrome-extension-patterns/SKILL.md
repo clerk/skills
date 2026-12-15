@@ -216,6 +216,8 @@ manifest: () => ({
 }),
 ```
 
+Add `!import.meta.env.WXT_CLERK_SYNC_HOST` to the Quick Start's `build:before` check, so a build without it fails instead of shipping `undefined/*`.
+
 **Step 4 -- Add extension ID to web app's allowed origins via Clerk API:**
 
 ```bash
