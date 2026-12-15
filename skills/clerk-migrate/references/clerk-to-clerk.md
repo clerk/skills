@@ -37,11 +37,13 @@ The `clerk` source carries more than any other, because both ends share a schema
 
 **`clerk migrate export clerk` carries no passwords, TOTP secrets or backup codes.** It reads the Backend API, which returns only the `*_enabled` booleans. Only a [Clerk Dashboard user export](https://clerk.com/docs/guides/development/migrating/export-from-clerk) carries them: its CSV has `password_digest`, `password_hasher`, `totp_secret` and `backup_codes` (each user's unused backup codes as bcrypt digests joined with `|`; plaintext codes are never exported). Import it with `--source clerk`. It carries no metadata, bans or legal acceptance, though.
 
+Neither export records which phone a user verifies with as a second factor, so SMS-code MFA doesn't carry over. With a Dashboard CSV, users who had no authenticator app can't use their imported backup codes until they set up MFA again.
+
 Say this before exporting, even when no user has a password:
 
-> `clerk migrate export clerk` can't copy passwords, authenticator apps (TOTP) or backup codes. Users who signed in with a password will need "Forgot password" on the destination, and users with two-factor authentication will need to set it up again. A Clerk Dashboard export keeps all three, but loses metadata, bans and legal acceptance.
+> `clerk migrate export clerk` can't copy passwords, authenticator apps (TOTP) or backup codes. Users who signed in with a password will need "Forgot password" on the destination, and users with two-factor authentication will need to set it up again. A Clerk Dashboard export keeps all three, but loses metadata, bans and legal acceptance. Users who used SMS codes for two-factor will need to set it up again with either export.
 
-The export's coverage report counts only password users, and the CLI warns only when some user has a password, so an instance whose users have MFA but no password gets no warning. Before importing a Dashboard CSV, turn on authenticator apps and backup codes on the destination, or the checks reject the users who have them ([checks.md](checks.md#rejected), reason 6). An older `clerk` binary rejects a Dashboard CSV user with exactly one unused backup code as `invalid: … expected array, received string`: run `clerk update` and dry-run again.
+The export's coverage report counts only password users, and the CLI warns only when some user has a password, so an instance whose users have MFA but no password gets no warning. Before importing a Dashboard CSV, turn on authenticator apps on the destination if any user has one, and backup codes if any user has them, or the checks reject those users ([checks.md](checks.md#rejected), reason 6). Backup codes can't be the only second factor, so SMS verification codes or authenticator apps must be on too. An older `clerk` binary rejects a Dashboard CSV user with exactly one unused backup code as `invalid: … expected array, received string`: run `clerk update` and dry-run again.
 
 **Social sign-ins are not copied.** Enable the same providers on the destination; Clerk links a returning user by verified email.
 
