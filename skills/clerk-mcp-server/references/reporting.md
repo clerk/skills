@@ -27,7 +27,7 @@ No adapter sends the caller's IP address, `User-Agent`, or MCP session ID. Repor
 
 ## Options
 
-Pass an options object instead of `true`:
+Reporting is on by default. Pass `false` to turn it off, or an options object to send less:
 
 - `identity`: `false` leaves the Clerk identity fields out. Defaults to `true`.
 - `tools`: `(toolName) => boolean`. A tool it returns `false` for is not reported, and its auth failures are reported without its name.
@@ -36,4 +36,4 @@ Pass an options object instead of `true`:
 - `apiUrl`: the Backend API origin. Defaults to `CLERK_API_URL`, then `https://api.clerk.com`.
 - `fetch`: sends the reports. Defaults to the global `fetch`.
 
-Unknown keys and invalid values throw a `Clerk error:` when the handler is created. Omit `reporting` to send no reports.
+Unknown keys and invalid values throw a `Clerk error:` when the handler is created. Omitting `reporting` is the same as `true`: every report is sent.
