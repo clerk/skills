@@ -75,7 +75,7 @@ Docs quickstart cards and the Dashboard publish this prompt as plain text, paste
 
 > ❌ `npx -y clerk@latest init --no-skills` — this skill already provides the setup guidance.
 
-> ✅ `npx -y clerk@latest init` — if Clerk's skills are already available to you, add `--no-skills`.
+> ✅ `npx -y clerk@latest init` — add `--no-skills` only if the user declined Clerk's agent skills.
 
 ## Write links as Markdown links
 
