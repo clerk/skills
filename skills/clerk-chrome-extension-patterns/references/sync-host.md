@@ -13,7 +13,7 @@ Without `syncHost`, the extension popup can only do email/password, OTP, and pas
 
 ## How It Works
 
-The extension reads Clerk's session cookie from your web app's domain using `host_permissions`. The `syncHost` prop tells `ClerkProvider` which domain to sync from.
+The extension reads Clerk's session cookie from the sync host using `host_permissions`. In production, the sync host is your Frontend API host, such as `https://clerk.your-domain.com`. The `syncHost` prop tells `ClerkProvider` which domain to sync from.
 
 ## Step 1 -- Environment Variables
 

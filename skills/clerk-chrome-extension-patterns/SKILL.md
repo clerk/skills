@@ -26,7 +26,7 @@ metadata:
 5. Extension URLs use `chrome-extension://` not `http://` -- build redirect URLs with `browser.runtime.getURL('/popup.html')`
 6. Without a stable CRX ID, every rebuild breaks auth -- configure `key` in the manifest BEFORE deploying
 7. Content scripts cannot use Clerk directly due to origin restrictions -- Clerk enforces strict allowed origins
-8. In DEVELOPMENT instances, turn OFF **Challenge suspicious sign-ups** and **Require Device Intelligence checks** -- development treats the extension as a browser, the challenge's CAPTCHA is remote code the SDK leaves out, and the extension can't run Device Intelligence checks, so sign-up returns 403 `action_blocked`. Leave both ON in production: production extension requests use the Native API, which neither protection checks. The Native API is public, so attackers can also use it to bypass challenge-based protections -- see [Native API considerations](https://clerk.com/docs/guides/protect/getting-started#native-api-considerations)
+8. In DEVELOPMENT instances, turn OFF **Challenge suspicious sign-ups** and **Require Device Intelligence checks** -- development treats the extension as a browser, the challenge's CAPTCHA is remote code the SDK leaves out, and the extension can't run Device Intelligence checks, so sign-up returns 403 `action_blocked`. Leave both ON in production: production extension requests use the Native API, which neither protection checks. A production instance cloned from development copies these settings, so turn both back on after cloning. The Native API is public, so attackers can also use it to bypass challenge-based protections -- see [Native API considerations](https://clerk.com/docs/guides/protect/getting-started#native-api-considerations)
 9. WXT imports background, content, and unlisted scripts in Node.js at build time -- all runtime code (listeners, env checks, DOM access) goes inside `defineBackground()` / `defineContentScript({ main })` / `defineUnlistedScript()`
 10. Use the function form `manifest: () => ({ ... })` in `wxt.config.ts` whenever the manifest reads `import.meta.env` -- WXT loads `.env` files after evaluating the config
 
@@ -161,7 +161,7 @@ Full guide, with a per-tool table and links to the docs and example repos: `refe
 
 Use this when you need OAuth, SAML, or want the extension to reflect sign-in from your web app.
 
-**How it works**: The extension reads the Clerk session cookie from your web app's domain via `host_permissions`.
+**How it works**: The extension reads the Clerk session cookie from the sync host (in production, your Frontend API host, such as `https://clerk.your-domain.com`) via `host_permissions`.
 
 **Step 1 -- Environment variables:**
 
@@ -298,7 +298,7 @@ Full guide: `references/create-clerk-client.md`
 
 For extensions that run entirely in the background and sync with a web app.
 
-Uses `syncHost` + `createClerkClient` with `background: true` to read auth state from the web app's cookies.
+Uses `syncHost` + `createClerkClient` with `background: true` to read auth state from the sync host's cookies.
 
 ```typescript
 import { createClerkClient } from '@clerk/chrome-extension/client'

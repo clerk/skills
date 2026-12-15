@@ -13,7 +13,7 @@ Examples:
 ## Requirements
 
 - The user signs in via your web app (not the extension)
-- The extension reads auth state from the web app's session cookie
+- The extension reads auth state from the Clerk session cookie on the sync host (in production, your Frontend API host)
 - `syncHost` + `createClerkClient({ background: true })` combination
 
 ## Background Service Worker
@@ -125,7 +125,7 @@ export default defineConfig({
 
 Use the function form `manifest: () => ({ ... })` so WXT reads the `.env` files before building the manifest. A headless extension has no popup. If you started from `wxt init`, delete `entrypoints/popup/` and `entrypoints/content.ts`.
 
-`host_permissions` for the sync host domain is what allows the extension to read the Clerk session cookie from the web app.
+`host_permissions` for the sync host domain is what allows the extension to read the Clerk session cookie from the sync host.
 
 ## Register Extension in Clerk
 
