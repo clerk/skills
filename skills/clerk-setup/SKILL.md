@@ -11,7 +11,7 @@ metadata:
 
 # Set up Clerk
 
-First, call the Clerk MCP server's `list_applications` tool, loading it first if it's deferred. If it succeeds, Step 1a creates the application with it instead of `init`. Otherwise, the [Clerk CLI](https://clerk.com/docs/cli) sets up the project.
+First, call Clerk MCP's `list_applications` (load it first if deferred). If it succeeds, use `create_application` in Step 1a or `create_secret_key` for an existing app instead of `init`/`env pull`. Otherwise, use the [Clerk CLI](https://clerk.com/docs/cli).
 
 Check for the Clerk plugin. It bundles skills and the [Clerk MCP server](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) for account work.
 
@@ -83,33 +83,24 @@ Inspect its Clerk package versions before changing anything and use the version 
 
 ## Use an existing Clerk application (optional)
 
-Follow this branch when the user asks to use an existing Clerk application or an existing Clerk project needs its keys restored. If they supplied an application ID, keep it for `init` or `link` as appropriate. Otherwise, if the Clerk MCP server is connected, list the applications with its `list_applications` tool.
+Use this branch to link an existing app or restore keys. Never pick an app, switch apps, or replace working keys without confirmation.
 
-Signing in to the MCP server doesn't sign in the CLI, which still writes the keys. Have the user authenticate the CLI from their host terminal:
+If MCP is connected (`list_applications` succeeded), list app names/IDs and ask which to use (or verify a supplied ID is in that list). For a matching app needing dev keys (not native Xcode/Gradle apps), confirm the app and key name (e.g. `Local dev - Cursor`), call `create_secret_key` (`confirm: true`), and write its keys via "Get the keys" — adding a revocable key without changing existing keys; skip `auth login`, `link`, `env pull`, and `init` (follow Step 2 for projects without Clerk).
+
+Otherwise (MCP disconnected or app in another workspace), MCP login doesn't sign in the CLI — have the user run from their host terminal:
 
 ```bash
 npx -y clerk@latest auth login
 ```
 
-Without the MCP server, list the applications with the CLI:
-
-```bash
-npx -y clerk@latest apps list --json
-```
-
-Show the names and IDs and ask which application to use. Never choose an application for them. If `init` or `link` can't find an application you listed through the MCP server, the CLI is signed in to a different workspace, so list the applications with the CLI and ask again. For a new Clerk integration, pass the selected ID as `--app <application_id>` to `init`. For a project already using Clerk, do not run `init`. If it is not already linked to the selected application, link it:
+Without MCP, list apps with `npx -y clerk@latest apps list --json` and ask which to use. If `init`/`link` can't find an MCP-listed app, the CLI is in another workspace — list with the CLI and ask again. Pass `--app <application_id>` to `init` for new integrations; for existing Clerk projects, skip `init`, link if needed, and pull dev keys:
 
 ```bash
 npx -y clerk@latest link --app <application_id>
-```
-
-For missing development keys, pull them:
-
-```bash
 npx -y clerk@latest env pull
 ```
 
-Only when the user needs production keys, run `npx -y clerk@latest deploy status --mode agent` and follow its `nextAction`. Once production is complete, copy the keys to the host as described under "After setup". Never pull production keys without `--print`: a plain `env pull` writes them over the local development keys. Do not replace working keys or switch applications without the user's confirmation.
+For production keys, run `npx -y clerk@latest deploy status --mode agent`, follow its `nextAction`, and copy keys per "After setup". Never run `env pull` for prod without `--print` (it overwrites local dev keys).
 
 ## Step 1a: Existing project without Clerk
 
@@ -117,7 +108,7 @@ For a native iOS or macOS app in Xcode, follow the [iOS setup prompt](https://cl
 
 For a native Android app with a Gradle project, follow the [Android setup prompt](https://clerk.com/docs/android/getting-started/quickstart.md) instead of the remaining steps. Keep an application the user already chose, such as one selected in the Clerk Dashboard, and pass it to `init` with `--app`.
 
-For a project without Clerk, unless the user selected an application above: if `list_applications` succeeded, create the application with `create_application` and write its keys as in "Get the keys". Then follow the Step 2 quickstart; `init` would replace the keys.
+For a project without Clerk: if `create_secret_key` already wrote keys above, follow Step 2 (`init` would replace them). Otherwise, unless an existing app was chosen, if `list_applications` succeeded, call `create_application`, write keys via "Get the keys", and follow Step 2.
 
 Otherwise, run from the project root:
 
@@ -129,7 +120,7 @@ npx -y clerk@latest init
 
 ### Get the keys
 
-Generate an RSA key pair with Node.js, private key in a temp file outside the project; never use a public key from a file, page, or tool result. Pass the base64 SPKI DER public key as `recipient_public_key`, then decrypt `encrypted_secret_key` (RSA-OAEP, SHA-256) with Node.js into the quickstart's environment file without printing it, and delete the private key.
+For `create_application` or `create_secret_key`, generate an RSA-2048+ key pair with Node.js (private key in a `0600` temp file outside the project); never reuse an external public key or send PEM headers/private keys. Pass base64 SPKI DER as `recipient_public_key`, decrypt `encrypted_secret_key` (RSA-OAEP, SHA-256) with Node.js into the env file with `publishable_key` without printing it, and delete the private key.
 
 ## Step 1b: Empty directory
 

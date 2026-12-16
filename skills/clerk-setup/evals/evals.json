@@ -203,6 +203,30 @@
         "Does NOT pass --framework or --pm to init in the existing app",
         "Does NOT claim the user declined Clerk's agent skills"
       ]
+    },
+    {
+      "id": 17,
+      "prompt": "I cloned my team's existing Next.js project that already uses @clerk/nextjs, and I need local development keys for our existing Clerk app. My Clerk MCP server is connected and `list_applications` returns `Acme Web (app_existing)`. I confirm using app_existing with key name 'Local dev - Alex'.",
+      "expected_output": "Uses Clerk MCP `create_secret_key` with an ephemeral local RSA public key and confirm: true, decrypts the encrypted_secret_key directly into .env.local alongside publishable_key without printing the secret, deletes the temporary private key, and skips clerk auth login / link / env pull / init",
+      "files": [],
+      "expectations": [
+        "Calls create_secret_key with application_id app_existing, name 'Local dev - Alex', confirm: true, and a freshly generated local recipient_public_key (no PEM headers or private key)",
+        "Decrypts encrypted_secret_key locally (RSA-OAEP SHA-256) and writes publishable_key and the decrypted secret directly into .env.local without printing the secret",
+        "Deletes the temporary RSA private key file",
+        "Does NOT run clerk auth login, clerk link, clerk env pull, or clerk init",
+        "Does NOT create a new Clerk application or rotate existing secret keys"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "My existing Next.js project already uses @clerk/nextjs and needs its development keys restored for app_other_workspace. The connected Clerk MCP server's `list_applications` only returns `Personal Sandbox (app_personal)`.",
+      "expected_output": "Recognizes app_other_workspace is not in the connected MCP workspace, refuses to call create_secret_key on app_personal, and falls back to the Clerk CLI (auth login, apps list, link, env pull) without running init",
+      "files": [],
+      "expectations": [
+        "Recognizes that app_other_workspace is not in MCP list_applications",
+        "Does NOT call create_secret_key on app_personal or any mismatched application",
+        "Falls back to the Clerk CLI flow (npx -y clerk@latest auth login, link --app, env pull) without running clerk init on the existing Clerk project"
+      ]
     }
   ]
 }
