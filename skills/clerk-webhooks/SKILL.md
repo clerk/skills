@@ -11,7 +11,7 @@ compatibility: Requires CLERK_WEBHOOK_SIGNING_SECRET (svix signing secret from C
 
 # Webhooks
 
-Output complete, working webhook handlers with `verifyWebhook(req)` verification in every handler.
+Output complete, working webhook handlers that verify each webhook with `verifyWebhook`.
 
 ## When to Use Webhooks
 
@@ -25,11 +25,11 @@ Do NOT rely on webhook delivery as part of a synchronous flow such as onboarding
 
 ## Verify Every Webhook
 
-Use `verifyWebhook(req)` from the framework-specific package (`@clerk/nextjs/webhooks`, `@clerk/express/webhooks`, etc.). It reads `CLERK_WEBHOOK_SIGNING_SECRET` automatically and throws on bad signatures. Skipping verification, even for notification-only handlers, exposes the endpoint to spoofed events.
+Use `verifyWebhook` from the framework-specific package (`@clerk/nextjs/webhooks`, `@clerk/express/webhooks`, `@clerk/hono/webhooks`, etc.). Pass it the request, the context (`c`) in Hono, or the `event` in Nuxt. `verifyWebhook` reads `CLERK_WEBHOOK_SIGNING_SECRET` automatically, except in Nuxt, which reads `NUXT_CLERK_WEBHOOK_SIGNING_SECRET`, and Astro, where you pass `signingSecret`. It throws on bad signatures. Skipping verification, even for notification-only handlers, exposes the endpoint to spoofed events.
 
 ## Keep the Webhook Route Unprotected
 
-Webhook deliveries carry no user session. `verifyWebhook()` is the only check the route needs. A bare `clerkMiddleware()` protects nothing, so the route is already reachable. Don't call `auth.protect()` for `/api/webhooks(.*)`, in middleware or in the handler. A project that does returns `404` for every delivery until that call is removed. See [Ensure the webhook route is public](https://clerk.com/docs/guides/development/webhooks/syncing#ensure-the-webhook-route-is-public).
+Webhook deliveries carry no user session. `verifyWebhook` is the only check the route needs. A bare `clerkMiddleware()` protects nothing, so the route is already reachable. Don't call `auth.protect()` for `/api/webhooks(.*)`, in middleware or in the handler. A project that does returns `404` for every delivery until that call is removed. See [Ensure the webhook route is public](https://clerk.com/docs/guides/development/webhooks/syncing#ensure-the-webhook-route-is-public).
 
 ## Complete Webhook Handler (Next.js App Router)
 
@@ -203,7 +203,7 @@ export async function POST(req: NextRequest) {
 
 ## Other Frameworks
 
-For Express, Astro, Fastify, Nuxt, React Router, and TanStack Start, use the framework-specific `verifyWebhook` adapter. Each Clerk SDK package ships its own (`@clerk/express/webhooks`, `@clerk/astro/webhooks`, `@clerk/fastify/webhooks`, etc.).
+For Express, Astro, Fastify, Hono, Nuxt, React Router, and TanStack Start, use the framework-specific `verifyWebhook` adapter.
 
 See `references/frameworks.md` for full handler examples per framework.
 
@@ -299,7 +299,7 @@ const {
 | Verification fails (Next.js) | Wrong import or usage | Use `@clerk/nextjs/webhooks`, pass `req` directly |
 | Verification fails (Express) | Using `express.json()` | Use `express.raw({ type: 'application/json' })` for webhook route |
 | Route not found (404) | Wrong path | Use `/api/webhooks` or preserve existing path |
-| 401 or 404 on every delivery | `auth.protect()` covers the webhook route (in middleware or in the handler) | Remove that check; `verifyWebhook()` is the only check the route needs |
+| 401 or 404 on every delivery | `auth.protect()` covers the webhook route (in middleware or in the handler) | Remove that check; `verifyWebhook` is the only check the route needs |
 | No data in DB | Async job pending | Wait/check logs |
 | Duplicate entries | Only handling `user.created` | Also handle `user.updated` |
 | Timeouts | Handler too slow | Queue async work, return 200 first |
@@ -312,7 +312,7 @@ const {
 clerk webhooks listen --token "$(clerk webhooks token)" --forward-to http://localhost:3000/api/webhooks
 ```
 
-Add the printed relay URL (`https://webhooks.clerk.com/in/c_.../`) as a webhook endpoint in the Dashboard — events don't flow until you do. `svix-*` headers are preserved, so `verifyWebhook()` works against that endpoint's signing secret as usual. Flags, offline signature checks (`clerk webhooks verify`), and agent-mode behavior are in the `clerk-cli` skill. Without the CLI, tunnel `localhost:3000` yourself (`ngrok`, `localtunnel`, `Cloudflare Tunnel`) and add the public URL to the Dashboard endpoint.
+Add the printed relay URL (`https://webhooks.clerk.com/in/c_.../`) as a webhook endpoint in the Dashboard — events don't flow until you do. The relay preserves the `svix-*` headers, so `verifyWebhook` works with that endpoint's signing secret. Flags, offline signature checks (`clerk webhooks verify`), and agent-mode behavior are in the `clerk-cli` skill. Without the CLI, tunnel `localhost:3000` yourself (`ngrok`, `localtunnel`, `Cloudflare Tunnel`) and add the public URL to the Dashboard endpoint.
 
 **Production**: Update webhook endpoint URL to production domain. Copy `CLERK_WEBHOOK_SIGNING_SECRET` to production env vars.
 
@@ -320,7 +320,7 @@ Add the printed relay URL (`https://webhooks.clerk.com/in/c_.../`) as a webhook 
 
 | Reference | Description |
 | --- | --- |
-| `references/frameworks.md` | Webhook handler examples for Express, Astro, Fastify, Nuxt, React Router, TanStack Start |
+| `references/frameworks.md` | Webhook handler examples for Express, Astro, Fastify, Hono, Nuxt, React Router, TanStack Start |
 
 ## See Also
 
