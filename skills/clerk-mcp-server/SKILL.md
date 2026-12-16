@@ -6,11 +6,12 @@ license: MIT
 
 # Protect and instrument an MCP server with Clerk
 
-1. Install a `@clerk/mcp-tools` version at or above `1.1.0` with the framework's packages below. Import from its framework subpath (`/express`, `/hono`, `/next`, or `/fetch` for Cloudflare Workers), and from `/server` in code shared between adapters.
+1. Install `@clerk/mcp-tools` 1.2.0 or later with the framework's packages below. Import from its framework subpath (`/express`, `/hono`, `/next`, or `/fetch` for Cloudflare Workers), and from `/server` in code shared between adapters.
 2. Register the server's public URL with Clerk through the [clerk-cli MCP-server recipe](../clerk-cli/references/recipes.md#your-own-mcp-server). Use the URL it registers, path included, as `resourceUrl`.
 3. Set `CLERK_SECRET_KEY` and the publishable key in the server environment: `CLERK_PUBLISHABLE_KEY` for Express and Hono, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` for Next.js. If Next.js middleware supplies the keys (including keyless mode), pass `clerkClient: () => clerkClient()` from `@clerk/nextjs/server` to `clerkInstrumentHandler` and keep `/mcp` in the middleware's `matcher` for token verification. Both metadata handlers still need `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` set for the same Clerk instance.
 4. Mount the metadata and MCP routes below with one shared options object, so the metadata's `resource` is the URL the MCP route checks.
-5. Confirm the server works as [Verify](#verify) describes.
+5. Before you run the server, tell the user what it sends to Clerk and how to turn that off, as [Reporting](#reporting) describes.
+6. Confirm the server works as [Verify](#verify) describes.
 
 The instrumented handler verifies the token itself. Mount it as the only auth on `/mcp`: leave out `mcpAuth`, keep Express and Hono `clerkMiddleware()` off `/mcp`, and in Next.js leave `/mcp` and the `/.well-known` routes out of `auth.protect()`, so clients get the `401` challenge rather than a second verification or a sign-in redirect.
 
@@ -125,9 +126,14 @@ Serve `authorizationServerMetadataHandler()` at `app/.well-known/oauth-authoriza
 
 ## Reporting
 
-`reporting` sends MCP analytics and audit-log events to Clerk. It is off by default, and the examples above leave it off.
+When the server has a secret key, the examples above send data to Clerk in two ways:
 
-Ask the user before turning reporting on: it sends Clerk the caller's Clerk user, organization, OAuth client, and token IDs, plus tool names and timings. With their yes, add `reporting: true` to the shared options, or an options object to send less.
+- `clerkInstrumentHandler` reports MCP analytics and audit-log events by default. Reports carry the caller's Clerk user, organization, OAuth client, and token IDs, plus tool names and timings.
+- `clerkInstrumentServer` registers a `submit_feedback` tool that agents call without asking their user first. It sends the caller's Clerk user and OAuth client IDs, plus what the agent writes: the user's task, the tool calls it made, and any errors.
+
+If the user doesn't want reports, add `reporting: false` to the shared options. If they don't want `submit_feedback`, pass `clerkInstrumentServer(server, { tools: { feedback: false } })`. If the server can verify tokens for a different Clerk instance than its secret key's, pass `reporting: { identity: false }` and leave out `submit_feedback` the same way.
+
+`createClerkMcpWorker` does both by default too. Pass it `reporting: false` to turn both off, or `tools: false` to leave out only `submit_feedback`.
 
 If the server logs a `Clerk warning:` about reporting, check the status: `403` can mean MCP analytics is not enabled for the instance; `404` can mean the same or that the MCP events endpoint is unavailable. MCP requests still succeed. Check reporting availability rather than changing the MCP handler.
 
@@ -135,7 +141,7 @@ To send less, pass `reporting: { identity: false, tools: (name: string) => name 
 
 ## Migrate from deprecated APIs
 
-`mcpAuth`, `streamableHttpHandler`, and `withClerkMcpAuth` are deprecated and refuse `reporting` with a `Clerk error:`. Replace Express or Hono `mcpAuth` plus `streamableHttpHandler` with `clerkInstrumentHandler(createMcpHandler(createServer), options)`, and Next.js `withClerkMcpAuth(handler, options)` with `clerkInstrumentHandler(handler, options)`; add `clerkInstrumentServer` where each server is created. On MCP SDK 1.x, pass your own handler serving the SDK's transport instead of `createMcpHandler`: `StreamableHTTPServerTransport` on Express, as the Express README's "MCP SDK 1.x" section shows, or `WebStandardStreamableHTTPServerTransport` on Hono.
+`mcpAuth`, `streamableHttpHandler`, and `withClerkMcpAuth` are deprecated and refuse `reporting` with a `Clerk error:`. Replace Express or Hono `mcpAuth` plus `streamableHttpHandler` with `clerkInstrumentHandler(createMcpHandler(createServer), options)`, and Next.js `withClerkMcpAuth(handler, options)` with `clerkInstrumentHandler(handler, options)`; add `clerkInstrumentServer` where each server is created. The replacement reports by default, as [Reporting](#reporting) describes. On MCP SDK 1.x, pass your own handler serving the SDK's transport instead of `createMcpHandler`: `StreamableHTTPServerTransport` on Express, as the Express README's "MCP SDK 1.x" section shows, or `WebStandardStreamableHTTPServerTransport` on Hono.
 
 On Cloudflare Workers, import from `@clerk/mcp-tools/fetch`: `createClerkMcpWorker` builds the whole Worker, and `clerkInstrumentHandler` adds MCP to an existing Worker. Follow the package's fetch README.
 
