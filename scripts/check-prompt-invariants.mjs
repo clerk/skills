@@ -33,6 +33,7 @@ const nativeCardTokens = [
 
 const frameworkQuickstartUrl =
   /https:\/\/clerk\.com\/docs\/[^\s`|)<>]+\/getting-started\/quickstart[^\s`|)>]*/g;
+const httpUrlPattern = /https?:\/\/[^\s`|)<>]+/g;
 const absoluteUrl = /^[a-z][a-z\d+.-]*:/i;
 
 function commandSegments(line) {
@@ -185,6 +186,7 @@ function markdownDetails(content) {
   const pluginInstalls = [];
   const globalInstalls = [];
   const quickstartUrls = [];
+  const parsedUrls = [];
   const relativeLinks = [];
   // Track root-level section headings, outermost first. Headings inside a
   // blockquote or list do not make a login step optional.
@@ -282,17 +284,44 @@ function markdownDetails(content) {
           value: match[0],
         });
       }
+      for (const match of value.matchAll(httpUrlPattern)) {
+        const rawUrl = match[0].replace(/[.,;:!]+$/, "");
+        try {
+          const parsed = new URL(rawUrl);
+          parsedUrls.push({
+            line:
+              startLine +
+              value.slice(0, match.index ?? 0).split("\n").length - 1,
+            url: parsed,
+          });
+        } catch {
+          // Ignore malformed templated URLs
+        }
+      }
     },
   );
 
-  return { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks };
+  return {
+    commands,
+    globalInstalls,
+    parsedUrls,
+    pluginInstalls,
+    quickstartUrls,
+    relativeLinks,
+  };
 }
 
 export function checkPromptInvariants({ content, filePath, manifest, requirePluginStep = false }) {
   const errors = [];
   const report = (message, line) => errors.push({ filePath, line, message });
-  const { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks } =
-    markdownDetails(content);
+  const {
+    commands,
+    globalInstalls,
+    parsedUrls,
+    pluginInstalls,
+    quickstartUrls,
+    relativeLinks,
+  } = markdownDetails(content);
 
   if (requirePluginStep) {
     if (Buffer.byteLength(content, "utf8") > maxCanonicalPromptBytes) {
@@ -306,7 +335,13 @@ export function checkPromptInvariants({ content, filePath, manifest, requirePlug
         report(`include ${label} (${token}) in the setup skill`);
       }
     }
-    if (!content.includes(mcpServerUrl)) {
+    const hasMcpServerUrl = parsedUrls.some(
+      ({ url }) =>
+        url.protocol === "https:" &&
+        url.hostname === "mcp.clerk.com" &&
+        url.pathname === "/mcp",
+    );
+    if (!hasMcpServerUrl) {
       report(`include the Clerk MCP server URL (${mcpServerUrl})`);
     }
     if (pluginInstalls.length !== 1) {
@@ -320,8 +355,16 @@ export function checkPromptInvariants({ content, filePath, manifest, requirePlug
     if (!content.includes("create_application") || !content.includes("recipient_public_key")) {
       report("document `create_application` with `recipient_public_key` for MCP key setup");
     }
-    if (content.includes("dashboard.clerk.com")) {
-      report("do not point users to dashboard.clerk.com in the lean setup skill");
+    const dashboardLink = parsedUrls.find(
+      ({ url }) =>
+        url.hostname === "dashboard.clerk.com" ||
+        url.hostname.endsWith(".dashboard.clerk.com"),
+    );
+    if (dashboardLink) {
+      report(
+        "do not point users to dashboard.clerk.com in the lean setup skill",
+        dashboardLink.line,
+      );
     }
   }
 
