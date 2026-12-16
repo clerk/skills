@@ -26,7 +26,7 @@ Users their source asked to leave out: Supabase's deleted and anonymous users, B
 
 Users Clerk would refuse. Each gets the first reason that applies, in this order:
 
-1. It failed schema validation (`invalid: …`): no identifier at all, or an unknown password hasher. On an older `clerk` binary, also a Dashboard CSV user with exactly one unused backup code (`expected array, received string`): run `clerk update` and dry-run again.
+1. It failed schema validation (`invalid: …`): no identifier at all, or an unknown password hasher. On an older `clerk` binary, also a Dashboard CSV user with exactly one unused backup code (`expected array, received string`): run `clerk update --yes` once the user agrees, then dry-run again.
 2. It has only emails Clerk refuses (malformed, or a domain such as `.local` that can't receive mail), or only phones not in E.164 form while numeric usernames are on. With numeric usernames on, a user whose phones aren't in E.164 form is also rejected when the instance requires a phone number.
 3. It lacks an identifier the instance requires. An email or phone counts only when it is **verified**, or reserved with `--reserve-unverified`: an unverified-only email does not satisfy a required email, because Clerk attaches unverified identifiers after the user exists. When the reject names `--reserve-unverified`, reserving clears it on the user's yes ([SKILL.md Step 3](../SKILL.md#step-3-dry-run)).
 4. It has no identifier the instance accepts, once the turned-off ones are removed.
@@ -66,7 +66,7 @@ The checks can't see MFA a file never carried. A file from `clerk migrate export
 
 When a check traces back to an instance setting, the CLI prints a `clerk config patch …` command for each fix under **Or change the instance instead** (a Dashboard link instead when Clerk did not confirm the instance, and an `--app APP_ID` placeholder when no app is known: ask the user which app owns the instance and fill in its ID, never a guess). It never applies them. Treat each as an offer: an instance that requires an email may be set up the way its owner wants, and fixing the export may be the right answer. Ask the user before running any of them.
 
-**Enable backup codes** fails unless another second factor is on. When both MFA fixes print, run **Enable authenticator apps** first. When only backup codes print, turn on another second factor (such as SMS) first.
+**Enable backup codes** fails unless SMS codes or authenticator apps are already on as a second factor. To check, run `clerk config pull --keys auth_phone auth_multi_factor` with the printed `--app` and `--instance`, and look for `auth_phone.used_for_second_factor` or `auth_multi_factor.authenticator_app.enabled` set to `true`. If one is, run the patch as printed. If neither is, turn on authenticator apps and backup codes together: run the printed **Enable backup codes** command with its `--json` value replaced by `'{"auth_multi_factor":{"authenticator_app":{"enabled":true},"backup_code":{"enabled":true}}}'`. Newer CLIs print that patch as **Enable authenticator apps and backup codes**.
 
 If the CLI cannot read the instance settings, it skips the required-field checks and says so. "Could not read" is not "switched off"; tell the user which one applies.
 
