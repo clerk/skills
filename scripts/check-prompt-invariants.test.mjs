@@ -62,53 +62,57 @@ function codeFence(content, info = "bash") {
 }
 
 const pluginPrompt = [
-  "## Before you start",
-  codeFence("Install the Clerk plugin for the coding agents on this machine.\nShall I proceed?", ""),
-  "## Install the Clerk plugin",
-  "If the Clerk plugin is installed in this agent, skip installation.",
-  codeFence("npx -y plugins add clerk/skills --yes"),
-  "## Set up the project",
-  codeFence("npx -y clerk@latest init"),
+  "## 1. Connect Clerk MCP first",
+  "Call `list_applications` first.",
+  "- Claude: `suggest_connectors` with `48a3eb31-a881-4d52-b179-1af31624356a`.",
+  "- Codex: `suggest_plugins` with `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`.",
+  "- Antigravity: `<plugin-card catalog-id=\"antigravity-plugins-partners/plugin/clerk\"></plugin-card>`.",
+  "- Fallback: `npx -y plugins add clerk/skills --yes` or `https://mcp.clerk.com/mcp`.",
+  "## 2. Integrate Clerk",
+  "Follow `https://clerk.com/docs/<framework>/getting-started/quickstart.md?manual=1`.",
+  "## 3. Configure keys",
+  "Call `create_application` with `recipient_public_key`.",
 ].join("\n");
 
 function assertPluginViolation(content, expected) {
   assert.throws(
-    () => validatePromptInvariants({ ...options(content), requirePluginStep: true }),
+    () =>
+      validatePromptInvariants({
+        ...options(content, manifest, false),
+        requirePluginStep: true,
+      }),
     (error) => error.message.includes(expected),
   );
 }
 
-test("accepts the conditional plugin step and noninteractive fallback", () => {
+test("accepts the lean MCP-first setup skill invariants", () => {
   assert.doesNotThrow(() =>
-    validatePromptInvariants({ ...options(pluginPrompt), requirePluginStep: true }),
+    validatePromptInvariants({
+      ...options(pluginPrompt, manifest, false),
+      requirePluginStep: true,
+    }),
   );
 });
 
-test("requires plugin-install consent wording", () => {
+test("requires list_applications check in the canonical setup skill", () => {
   assertPluginViolation(
-    pluginPrompt.replace(" for the coding agents on this machine", ""),
-    "tell the user the plugin installs",
+    pluginPrompt.replace("list_applications", "get_apps"),
+    "check `list_applications` first",
   );
 });
 
-test("requires a consent question in the user-facing checklist", () => {
+test("requires native card identifiers in the canonical setup skill", () => {
   assertPluginViolation(
-    pluginPrompt.replace("Shall I proceed?", ""),
-    "ask the user for consent in the setup checklist",
+    pluginPrompt.replace("48a3eb31-a881-4d52-b179-1af31624356a", "other"),
+    "Claude suggest_connectors UUID",
   );
   assertPluginViolation(
-    pluginPrompt.replace("Shall I proceed?", "") + "\nShall I proceed?",
-    "ask the user for consent in the setup checklist",
+    pluginPrompt.replace("plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac", "other"),
+    "Codex/ChatGPT suggest_plugins ID",
   );
-});
-
-test("requires the installed-plugin skip condition", () => {
   assertPluginViolation(
-    pluginPrompt.replace(
-      "If the Clerk plugin is installed in this agent, skip installation.",
-      "Skip if Clerk MCP tools are available.",
-    ),
-    "skip plugin installation when the plugin is installed",
+    pluginPrompt.replace("antigravity-plugins-partners/plugin/clerk", "other"),
+    "Antigravity plugin-card catalog ID",
   );
 });
 
@@ -124,13 +128,14 @@ for (const command of [
   });
 }
 
-test("requires plugin installation before Clerk init", () => {
+test("rejects dashboard.clerk.com links and oversized canonical setup skills", () => {
   assertPluginViolation(
-    pluginPrompt.replace(
-      `${codeFence("npx -y plugins add clerk/skills --yes")}\n## Set up the project\n${codeFence("npx -y clerk@latest init")}`,
-      `${codeFence("npx -y clerk@latest init")}\n${codeFence("npx -y plugins add clerk/skills --yes")}`,
-    ),
-    "install the Clerk plugin before initializing Clerk",
+    `${pluginPrompt}\nGet keys at https://dashboard.clerk.com/~/api-keys.`,
+    "do not point users to dashboard.clerk.com",
+  );
+  assertPluginViolation(
+    `${pluginPrompt}\n${"a".repeat(3000)}`,
+    "at or under 3000 bytes",
   );
 });
 
@@ -559,14 +564,9 @@ test("the canonical setup skill passes the invariant checker", async () => {
   );
 });
 
-// Docs and the Dashboard paste this prompt into agents that have no Clerk
-// skills, so the commands as written must let `init` install them. The prose
-// adds `--no-skills` only when the user declines skills.
-test("the canonical init commands install skills for pasted prompts", async () => {
+test("the canonical setup skill stays under 3000 bytes and omits Clerk CLI init", async () => {
   const content = await readFile(PROMPT_PATH, "utf8");
-  const initCommands = content.match(/^npx -y clerk@latest init[^\n]*$/gm) ?? [];
-  assert.equal(initCommands.length, 2);
-  for (const command of initCommands) {
-    assert.doesNotMatch(command, /(?:^|\s)--no-skills(?:\s|$)/);
-  }
+  assert.ok(Buffer.byteLength(content, "utf8") <= 3000);
+  assert.doesNotMatch(content, /clerk@latest init/);
+  assert.doesNotMatch(content, /dashboard\.clerk\.com/);
 });
