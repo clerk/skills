@@ -25,7 +25,7 @@ Do NOT rely on webhook delivery as part of a synchronous flow such as onboarding
 
 ## Verify Every Webhook
 
-Use `verifyWebhook` from the framework-specific package (`@clerk/nextjs/webhooks`, `@clerk/express/webhooks`, `@clerk/hono/webhooks`, etc.). Pass it the request, the context (`c`) in Hono, or the `event` in Nuxt. `verifyWebhook` reads `CLERK_WEBHOOK_SIGNING_SECRET` automatically (except in Astro, where you pass `signingSecret`) and throws on bad signatures. Skipping verification, even for notification-only handlers, exposes the endpoint to spoofed events.
+Use `verifyWebhook` from the framework-specific package (`@clerk/nextjs/webhooks`, `@clerk/express/webhooks`, `@clerk/hono/webhooks`, etc.). Pass it the request, the context (`c`) in Hono, or the `event` in Nuxt. `verifyWebhook` reads `CLERK_WEBHOOK_SIGNING_SECRET` automatically, except in Nuxt, which reads `NUXT_CLERK_WEBHOOK_SIGNING_SECRET`, and Astro, where you pass `signingSecret`. It throws on bad signatures. Skipping verification, even for notification-only handlers, exposes the endpoint to spoofed events.
 
 ## Keep the Webhook Route Unprotected
 
