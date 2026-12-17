@@ -1,0 +1,72 @@
+# Trial, not for merging: runs real coding agents on clerk-setup from this PR and from main, with two hosted eval tools,
+# to see whether each one blocks a known-bad PR and passes a harmless one. See .github/agent-check-trial/check.mjs.
+#
+# Only branches in this repository run it, because fork PRs get no secrets.
+name: Agent check trial
+
+on:
+  pull_request:
+    paths:
+      - 'skills/clerk-setup/**'
+      - '.github/agent-check-trial/**'
+      - '.github/workflows/agent-check-trial.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  gauge:
+    name: Gauge
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # One PR at a time: runs that start together can hit Clerk's rate limit for new development apps.
+    concurrency:
+      group: agent-check-trial-gauge
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: main
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      # Only SKILL.md goes in, the same as Firegoat installs.
+      - name: Stage both versions
+        run: |
+          for side in main pr; do
+            mkdir -p "$RUNNER_TEMP/$side/clerk-setup"
+            cp "$side/skills/clerk-setup/SKILL.md" "$RUNNER_TEMP/$side/clerk-setup/"
+          done
+      - name: Run agents on both versions and compare
+        env:
+          GAUGE_API_TOKEN: ${{ secrets.GAUGE_API_TOKEN }}
+        run: node pr/.github/agent-check-trial/check.mjs gauge "$RUNNER_TEMP/main/clerk-setup" "$RUNNER_TEMP/pr/clerk-setup"
+
+  firegoat:
+    name: Firegoat
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: agent-check-trial-firegoat
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Run agents on both versions and compare
+        env:
+          EVALS_API_KEY: ${{ secrets.EVALS_API_KEY }}
+          MAIN_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/agent-check-trial/check.mjs firegoat "$MAIN_SHA" "$PR_SHA"

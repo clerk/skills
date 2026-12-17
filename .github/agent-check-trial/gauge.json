@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "orgId": "1fbb8e96-9263-4d86-8b06-2b14c9bffd6b",
+  "cases": ["gauge-cases/**/*.md"],
+  "inputs": {
+    "clerk-setup": {
+      "type": "skill",
+      "source": { "type": "git" },
+      "path": "skills/clerk-setup"
+    }
+  }
+}
