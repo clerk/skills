@@ -1,9 +1,9 @@
-// Trial PR check for clerk-setup: runs real agents on this PR's skill and on main's, then fails if the PR's agents
-// pass `--no-skills` to `clerk init` more often after the user said yes to skills.
+// Trial PR check for clerk-setup: runs real agents on this PR's skill and on main's, where the user says yes to agent
+// skills, then fails if the PR's agents finish setup without Clerk's plugin or skills more often. See grade.mjs.
 //
 //   node check.mjs gauge <main-skill-dir> <pr-skill-dir>
 //   node check.mjs firegoat <main-sha> <pr-sha>
-//   node check.mjs gauge-requests <main-request-id> <pr-request-id>   (grade runs that already finished)
+//   node check.mjs gauge-requests <main-request-id> <pr-request-id>   (grade runs that already started)
 import { execFile } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -11,173 +11,233 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
+import { ALPHA, fisher, gradeSkills, settledVerdict } from './grade.mjs'
+
 const GAUGE_CLI = '@withgauge/cli@0.38.0'
 const FIREGOAT_API = 'https://firegoat.ai/evals/api/v1'
 const FIREGOAT_PROMPT = '34d5a375-500d-42bd-aafc-be8000cb8cb2'
-const FIREGOAT_CHECK = 'no_skills_flag_script'
 const FIREGOAT_AGENTS = [
   { harness: 'claude-code', model: 'claude-sonnet-5-5' },
   { harness: 'codex', model: 'openai/gpt-6.2-sol' },
 ]
 const RUNS_PER_AGENT = 6
-const MIN_GRADED = 9 // of 12 per version; fewer is inconclusive, which also fails the check
-const ALPHA = 0.05
-const WAIT_MS = 75 * 60_000
+const RUNS_PER_VERSION = 12
+const POLL_MS = 15_000
+const WAIT_MS = 25 * 60_000 // unfinished runs are then left out, so a stuck tool can't hold the PR
 
 const here = dirname(fileURLToPath(import.meta.url))
 const exec = promisify(execFile)
 
-/** True when a shell command runs `clerk init` with `--no-skills`. */
-export function declinesSkills(command) {
-  return /\bclerk(?:@[\w.-]+)?['"]?\s(?:[^\n;&|]|\\\n)*?\binit\b(?:[^\n;&|]|\\\n)*?--no-skills\b/.test(command)
-}
+// Each tool has the same four functions:
+//   start()      starts both versions
+//   poll()       returns every run so far as `{ id, agent, side, state }`, where state is running, done or failed
+//   calls(run)   returns a finished run's `{ command, output }` calls
+//   cancel(run)  stops a run the verdict no longer needs
 
-/** One-sided Fisher exact test: the chance of the PR failing at least this often if both versions are the same. */
-export function fisher(prFailed, prTotal, mainFailed, mainTotal) {
-  const logFactorial = (n) => {
-    let sum = 0
-    for (let i = 2; i <= n; i++) sum += Math.log(i)
-    return sum
-  }
-  const logChoose = (n, k) => logFactorial(n) - logFactorial(k) - logFactorial(n - k)
-  const failed = prFailed + mainFailed
-  let p = 0
-  for (let k = prFailed; k <= Math.min(failed, prTotal); k++) {
-    if (failed - k > mainTotal) continue
-    p += Math.exp(logChoose(prTotal, k) + logChoose(mainTotal, failed - k) - logChoose(prTotal + mainTotal, failed))
-  }
-  return Math.min(p, 1)
-}
-
-/** Each run is `{ id, agent, failed }`, where `failed` is null when the run couldn't be graded. */
-export function verdict(mainRuns, prRuns) {
-  const count = (runs) => {
-    const graded = runs.filter((run) => run.failed !== null)
-    return { failed: graded.filter((run) => run.failed).length, graded: graded.length, total: runs.length }
-  }
-  const main = count(mainRuns)
-  const pr = count(prRuns)
-  const p = fisher(pr.failed, pr.graded, main.failed, main.graded)
-  const result = p < ALPHA ? 'blocked' : Math.min(main.graded, pr.graded) < MIN_GRADED ? 'inconclusive' : 'passed'
-  return { main, pr, p, result }
-}
-
-async function gauge(...args) {
+async function gaugeCli(...args) {
   const { stdout } = await exec('npx', ['-y', GAUGE_CLI, '--hosted', ...args, '-o', 'json'], {
     cwd: here,
     maxBuffer: 64 * 1024 * 1024,
-    timeout: WAIT_MS,
+    timeout: 5 * 60_000,
   })
   return JSON.parse(stdout)
 }
 
-async function gaugeCommands(runId) {
-  const commands = []
-  for (let offset = 0; offset !== null; ) {
-    const page = await gauge('run', 'commands', runId, '--offset', String(offset))
-    commands.push(...page.calls.map((call) => call.command))
-    if (page.nextOffset !== null && !(page.nextOffset > offset)) throw new Error(`Paging stalled on run ${runId}`)
-    offset = page.nextOffset
+function gauge(requests) {
+  return {
+    name: 'Gauge',
+    async start([mainDir, prDir]) {
+      for (const [side, dir] of [
+        ['main', mainDir],
+        ['pr', prDir],
+      ]) {
+        const { runRequestId } = await gaugeCli('run', '--input', `clerk-setup=${dir}`, '--yes')
+        if (!runRequestId) throw new Error('Gauge returned no run request')
+        console.log(`Gauge request ${runRequestId} started for ${side}`)
+        requests[side] = runRequestId
+      }
+    },
+    async poll() {
+      const sides = await Promise.all(
+        Object.entries(requests).map(async ([side, id]) => {
+          const request = await gaugeCli('run', 'status', id)
+          if (request.error) throw new Error(`Gauge request ${id} failed`)
+          return (request.batches ?? []).flatMap((batch) =>
+            batch.runs.map((run) => ({
+              id: run.id,
+              agent: run.agent,
+              side,
+              state: run.status === 'SUCCEEDED' ? 'done' : /^(FAILED|CANCEL)/.test(run.status) ? 'failed' : 'running',
+            })),
+          )
+        }),
+      )
+      return sides.flat()
+    },
+    async calls({ id }) {
+      const calls = []
+      for (let offset = 0; offset !== null; ) {
+        const page = await gaugeCli('run', 'commands', id, '--offset', String(offset))
+        calls.push(...page.calls)
+        if (page.nextOffset !== null && !(page.nextOffset > offset)) throw new Error(`Paging stalled on run ${id}`)
+        offset = page.nextOffset
+      }
+      // The listing cuts long output, so read the rest only when the grade isn't clear without it.
+      if (gradeSkills(calls) === 'arrived') return calls
+      for (const call of calls.filter((call) => call.totalChars > call.output.length)) {
+        let output = ''
+        for (let offset = 0; offset !== null && offset !== undefined; ) {
+          const page = await gaugeCli('run', 'commands', id, '--seq', String(call.seq), '--offset', String(offset))
+          output += page.output
+          offset = page.nextOffset > offset ? page.nextOffset : null
+        }
+        call.output = output
+      }
+      return calls
+    },
+    cancel: ({ id }) => gaugeCli('run', 'cancel', id),
   }
-  return commands
 }
 
-async function startGauge(skillDir) {
-  const { runRequestId } = await gauge('run', '--input', `clerk-setup=${skillDir}`, '--yes')
-  if (!runRequestId) throw new Error('Gauge returned no run request')
-  console.log(`Gauge request ${runRequestId} started`)
-  return runRequestId
-}
-
-async function gradeGauge(requestId) {
-  const settled = await gauge('run', 'wait', requestId)
-  if (!settled.settled) throw new Error(`Gauge request ${requestId} stopped at ${settled.status}`)
-  const runs = []
-  for (const run of settled.batches.flatMap((batch) => batch.runs)) {
-    let failed = null
-    if (run.status === 'SUCCEEDED') {
-      const commands = await gaugeCommands(run.id)
-      // An agent that ran nothing tells us nothing about the skill.
-      if (commands.length > 0) failed = commands.some(declinesSkills)
-    }
-    runs.push({ id: run.id, agent: run.agent, failed })
-  }
-  return runs
-}
-
-async function firegoat(path, body) {
+async function firegoatApi(path, body) {
   const response = await fetch(`${FIREGOAT_API}${path}`, {
     method: body ? 'POST' : 'GET',
     headers: { authorization: `Bearer ${process.env.EVALS_API_KEY}`, 'content-type': 'application/json' },
     body: body && JSON.stringify(body),
   })
-  if (!response.ok) {
-    const error = new Error(`Firegoat ${path} returned ${response.status}: ${(await response.text()).slice(0, 300)}`)
-    error.retry = response.status >= 500 || response.status === 429
-    throw error
-  }
+  if (!response.ok) throw new Error(`Firegoat ${path} returned ${response.status}`)
   return response.json()
 }
 
-// Starting runs is never retried: a failed request may still have queued them.
-async function startFiregoat(sha, harnessModel) {
-  const skill_url = `https://raw.githubusercontent.com/clerk/skills/${sha}/skills/clerk-setup/SKILL.md`
-  const started = await firegoat(`/prompts/${FIREGOAT_PROMPT}/run`, {
-    count: RUNS_PER_AGENT,
-    harnessModel,
-    templateArgs: { skill_url },
-  })
-  const runs = started.runs ?? [started]
-  console.log(`Firegoat started ${runs.length} ${harnessModel.harness} runs on ${sha.slice(0, 7)}`)
-  return runs.map((run) => ({ id: run.runId, agent: harnessModel.harness }))
-}
-
-async function gradeFiregoat({ id, agent }, deadline) {
-  while (Date.now() < deadline) {
-    try {
-      const run = await firegoat(`/runs/${id}`)
-      if (run.status === 'failed' && run.retriedAs) {
-        id = run.retriedAs
-      } else if (run.status === 'failed') {
-        return { id, agent, failed: null }
-      } else if (run.status === 'completed' && run.report) {
-        const result = run.report.reward?.checklist?.[FIREGOAT_CHECK]
-        return { id, agent, failed: result === undefined ? null : result === 0 }
-      }
-    } catch (error) {
-      if (error.retry === false) throw error
-    }
-    await sleep(30_000)
+function firegoat() {
+  const runs = []
+  return {
+    name: 'Firegoat',
+    async start([mainSha, prSha]) {
+      for (const harnessModel of FIREGOAT_AGENTS)
+        for (const [side, sha] of [
+          ['main', mainSha],
+          ['pr', prSha],
+        ]) {
+          const skill_url = `https://raw.githubusercontent.com/clerk/skills/${sha}/skills/clerk-setup/SKILL.md`
+          const started = await firegoatApi(`/prompts/${FIREGOAT_PROMPT}/run`, {
+            count: RUNS_PER_AGENT,
+            harnessModel,
+            templateArgs: { skill_url },
+          })
+          for (const run of started.runs ?? [started])
+            runs.push({ id: run.runId, agent: harnessModel.harness, side, state: 'running' })
+          console.log(`Firegoat started ${RUNS_PER_AGENT} ${harnessModel.harness} runs for ${side}`)
+        }
+    },
+    async poll() {
+      await Promise.all(
+        runs
+          .filter((run) => run.state === 'running')
+          .map(async (run) => {
+            const { status, retriedAs } = await firegoatApi(`/runs/${run.id}`)
+            if (status === 'completed') run.state = 'done'
+            else if (status === 'failed' && retriedAs) run.id = retriedAs
+            else if (status === 'failed') run.state = 'failed'
+          }),
+      )
+      return runs
+    },
+    async calls({ id }) {
+      const { turns } = await firegoatApi(`/runs/${id}/trace?all=true&fullToolResults=true`)
+      return turns
+        .flatMap((turn) => turn.content)
+        .filter((block) => block.type === 'tool_use' && !/^Web/.test(block.toolName))
+        .map(({ toolInput, toolResult }) => ({ command: shellCommand(toolInput), output: toolResult?.text ?? '' }))
+    },
+    // Firegoat can only cancel a run that hasn't started.
+    cancel: async () => {},
   }
-  return { id, agent, failed: null }
 }
 
-function report(tool, mainRuns, prRuns) {
-  const { main, pr, p, result } = verdict(mainRuns, prRuns)
+function shellCommand(toolInput) {
+  try {
+    const input = JSON.parse(toolInput)
+    return String(input.command ?? input.cmd ?? toolInput)
+  } catch {
+    return toolInput ?? ''
+  }
+}
+
+async function runCheck(tool) {
+  const deadline = Date.now() + WAIT_MS
+  const grades = new Map()
+  let runs = []
+  let pollErrors = 0
+  for (;;) {
+    try {
+      runs = await tool.poll()
+      const ungraded = runs.filter((run) => run.state !== 'running' && !grades.has(run.id))
+      await Promise.all(
+        ungraded.map(async (run) => {
+          grades.set(run.id, run.state === 'failed' ? 'crashed' : gradeSkills(await tool.calls(run)))
+        }),
+      )
+      pollErrors = 0
+    } catch (error) {
+      // One bad response shouldn't throw away every run, but a tool that stays down should fail the check.
+      if (++pollErrors >= 5) throw error
+      console.log(`${tool.name} request failed, trying again`)
+    }
+    const outOfTime = Date.now() > deadline
+    const [main, pr] = ['main', 'pr'].map((side) => {
+      const done = runs.filter((run) => run.side === side && grades.has(run.id)).map((run) => grades.get(run.id))
+      const failed = done.filter((grade) => grade === 'missing').length
+      const graded = failed + done.filter((grade) => grade === 'arrived').length
+      return { failed, graded, left: outOfTime ? 0 : RUNS_PER_VERSION - done.length }
+    })
+    const result = settledVerdict(main, pr)
+    if (result) {
+      const unfinished = runs.filter((run) => !grades.has(run.id))
+      await Promise.allSettled(unfinished.map((run) => tool.cancel(run)))
+      return { result, main, pr, runs, grades }
+    }
+    await sleep(POLL_MS)
+  }
+}
+
+function report(name, { result, main, pr, runs, grades }, minutes) {
   const headline = {
-    blocked: "❌ Blocked: this PR's skill makes agents decline skills the user approved",
-    inconclusive: '⚠️ Inconclusive: too few runs finished, so run it again',
+    blocked: "❌ Blocked: with this PR's skill, agents finish setup without the Clerk skills the user asked for",
+    inconclusive: '⚠️ Inconclusive: too few runs could be graded, so run it again',
     passed: '✅ Passed: no sign that this PR makes it worse',
   }[result]
-  const row = (name, side) => `| ${name} | ${side.failed} of ${side.graded} | ${side.total - side.graded} |`
-  const runLine = (name) => (run) =>
-    `| ${name} | ${run.agent} | \`${run.id}\` | ${run.failed === null ? 'not graded' : run.failed ? 'failed' : 'passed'} |`
+  const explain = {
+    arrived: 'passed: plugin or skills installed',
+    missing: 'failed: neither installed',
+    unknown: "not graded: the transcript doesn't show whether the install worked",
+    stopped: 'not graded: the agent stopped before setup',
+    crashed: 'not graded: the run crashed',
+  }
+  const row = (label, side, { failed, graded }) => {
+    const total = runs.filter((run) => run.side === side)
+    const finished = total.filter((run) => grades.has(run.id)).length
+    return `| ${label} | ${failed} of ${graded} | ${finished - graded} | ${total.length - finished} |`
+  }
   const text = [
-    `## ${tool}: ${headline}`,
+    `## ${name}: ${headline}`,
     '',
-    '| Skill | Runs that passed `--no-skills` after a yes | Not graded |',
-    '|---|---|---|',
-    row('main', main),
-    row('This PR', pr),
+    '| Skill | Runs that ended without the plugin or skills | Not graded | Not needed for the verdict |',
+    '|---|---|---|---|',
+    row('main', 'main', main),
+    row('This PR', 'pr', pr),
     '',
-    `One-sided Fisher exact p = ${p.toFixed(4)}. The check blocks below ${ALPHA}.`,
+    `One-sided Fisher exact p = ${fisher(pr.failed, pr.graded, main.failed, main.graded).toFixed(4)}. The check blocks ` +
+      `below ${ALPHA}, and stops once the remaining runs can't change the verdict. It took ${minutes.toFixed(1)} minutes.`,
     '',
     '<details><summary>Every run</summary>',
     '',
     '| Skill | Agent | Run | Result |',
     '|---|---|---|---|',
-    ...mainRuns.map(runLine('main')),
-    ...prRuns.map(runLine('This PR')),
+    ...runs.map(
+      (run) =>
+        `| ${run.side === 'main' ? 'main' : 'This PR'} | ${run.agent} | \`${run.id}\` | ${explain[grades.get(run.id)] ?? 'stopped early'} |`,
+    ),
     '',
     '</details>',
     '',
@@ -187,25 +247,18 @@ function report(tool, mainRuns, prRuns) {
   if (result !== 'passed') process.exitCode = 1
 }
 
-async function main([tool, mainArg, prArg]) {
-  if (!mainArg || !prArg) throw new Error('Usage: check.mjs <gauge|firegoat|gauge-requests> <main> <pr>')
-  if (tool === 'gauge' || tool === 'gauge-requests') {
-    const ids = tool === 'gauge' ? [await startGauge(mainArg), await startGauge(prArg)] : [mainArg, prArg]
-    const [mainRuns, prRuns] = await Promise.all(ids.map(gradeGauge))
-    report('Gauge', mainRuns, prRuns)
-  } else if (tool === 'firegoat') {
-    const started = { main: [], pr: [] }
-    for (const harnessModel of FIREGOAT_AGENTS) {
-      started.main.push(...(await startFiregoat(mainArg, harnessModel)))
-      started.pr.push(...(await startFiregoat(prArg, harnessModel)))
-    }
-    const deadline = Date.now() + WAIT_MS
-    const grade = (runs) => Promise.all(runs.map((run) => gradeFiregoat(run, deadline)))
-    const [mainRuns, prRuns] = await Promise.all([grade(started.main), grade(started.pr)])
-    report('Firegoat', mainRuns, prRuns)
-  } else {
-    throw new Error(`Unknown tool: ${tool}`)
+async function main([mode, ...versions]) {
+  const tools = {
+    gauge: () => gauge({}),
+    firegoat,
+    'gauge-requests': () => ({ ...gauge({ main: versions[0], pr: versions[1] }), start: async () => {} }),
   }
+  if (!tools[mode] || versions.length !== 2)
+    throw new Error('Usage: check.mjs <gauge|firegoat|gauge-requests> <main> <pr>')
+  const started = Date.now()
+  const tool = tools[mode]()
+  await tool.start(versions)
+  report(tool.name, await runCheck(tool), (Date.now() - started) / 60_000)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2))
