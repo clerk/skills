@@ -19,7 +19,7 @@ jobs:
     name: Gauge
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     # One PR at a time: runs that start together can hit Clerk's rate limit for new development apps.
     concurrency:
       group: agent-check-trial-gauge
@@ -51,9 +51,11 @@ jobs:
 
   firegoat:
     name: Firegoat
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Paused: most of its Codex runs stop before setup, so a trial now would measure that and not the skill.
+    # To resume, use the Gauge job's condition.
+    if: false
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     concurrency:
       group: agent-check-trial-firegoat
     steps:
