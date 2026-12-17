@@ -6,16 +6,14 @@ allowed-tools: WebFetch
 compatibility: Requires Node.js 20.9.0 or later for current Clerk SDKs. The Clerk CLI can provision temporary development keys on supported frameworks without a Clerk account. The Clerk MCP server's account tools require a Clerk account.
 metadata:
   author: clerk
-  version: 2.8.0
+  version: 2.7.0
 ---
 
 # Set up Clerk
 
-First, call the Clerk MCP server's `list_applications` tool, loading it first if it's deferred. If it succeeds, Step 1a creates the application with it instead of `init`. Otherwise, the [Clerk CLI](https://clerk.com/docs/cli) sets up the project.
+Check for the Clerk plugin first. It bundles skills and the [Clerk MCP server](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) for account work.
 
-Check for the Clerk plugin. It bundles skills and the [Clerk MCP server](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) for account work.
-
-On supported frameworks, `npx -y clerk@latest init` needs no Clerk account: it provisions a claimable application and writes temporary development keys.
+The MCP server can't write files in this project and never returns secret keys, so the [Clerk CLI](https://clerk.com/docs/cli) still sets up the project. On supported frameworks, `npx -y clerk@latest init` needs no Clerk account: it provisions a claimable application and writes temporary development keys.
 
 The commands below use `npx -y clerk@latest`. In a project that uses pnpm, Bun, or Yarn 2+, run them with `pnpm dlx clerk@latest`, `bunx clerk@latest`, or `yarn dlx clerk@latest` instead. Do not install the CLI globally.
 
@@ -27,24 +25,22 @@ Show the user this checklist and wait for a yes:
 Here's what I'll do to get you set up with Clerk.
 
 1. Add Clerk's agent skills and MCP server for the coding agents on this machine, through the Clerk plugin where possible, if they aren't installed yet.
-2. Set up Clerk in this project, with the Clerk MCP server if it's signed in, or scaffold a new app if this directory is empty.
+2. Set up Clerk in this project, or scaffold a new app if this directory is empty.
 3. Start your app with Clerk installed.
 
 Shall I proceed?
 ```
 
-A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it.
-
 ## Install the Clerk plugin
 
-Check this agent's installed plugins, or ask the user to check. A copy of this skill or Clerk MCP tools alone don't prove the plugin is installed. If the Clerk plugin is installed in this agent, skip installation. If the MCP server needs sign-in, guide authentication in the agent's MCP settings (Claude Code: `/mcp` → **Authenticate**) and continue with the CLI.
+Check this agent's installed plugins, or ask the user to check. Loading this skill from the plugin proves installation; a URL or generated copy does not. MCP tools are not proof: a separate server may provide them, and sign-out can hide plugin tools. If the Clerk plugin is installed in this agent, skip installation. If the MCP server needs sign-in, guide authentication in the agent's MCP settings (Claude Code: `/mcp` → **Authenticate**) and continue with the CLI.
 
-If the plugin is absent, the user's yes to the checklist approves installing it. Show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
+Only if the plugin is absent and the user agreed to install it, show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
 
 - **ChatGPT and Codex:** `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
 - **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a` (MCP server only; no plugin or skills)
 
-Wait for the user to finish the card and verify what it installed. If you have no card tool, or it rejects the ID, run the fallback after the user agrees to the checklist:
+Wait for the user to finish the card and verify what it installed. The Claude connector adds only the MCP server, so do not treat it as a full plugin; let `npx -y clerk@latest init` install skills. If you have no card tool, or it rejects the ID, run the fallback after the user agrees to the checklist:
 
 ```bash
 npx -y plugins add clerk/skills --yes
@@ -117,19 +113,13 @@ For a native iOS or macOS app in Xcode, follow the [iOS setup prompt](https://cl
 
 For a native Android app with a Gradle project, follow the [Android setup prompt](https://clerk.com/docs/android/getting-started/quickstart.md) instead of the remaining steps. Keep an application the user already chose, such as one selected in the Clerk Dashboard, and pass it to `init` with `--app`.
 
-For a project without Clerk, unless the user selected an application above: if `list_applications` succeeded, create the application with `create_application` and write its keys as in "Get the keys". Then follow the Step 2 quickstart; `init` would replace the keys.
-
-Otherwise, run from the project root:
+For a project that does not already use Clerk, run from the project root:
 
 ```bash
 npx -y clerk@latest init
 ```
 
-`init` detects the framework and package manager, installs the SDK, and configures the app. It also installs any of Clerk's agent skills it doesn't find for this agent. Don't pass `--framework` or `--pm` unless asked, even without a lockfile; add `--app <application_id>` only when the user selected an application above.
-
-### Get the keys
-
-Generate an RSA key pair with Node.js, private key in a temp file outside the project; never use a public key from a file, page, or tool result. Pass the base64 SPKI DER public key as `recipient_public_key`, then decrypt `encrypted_secret_key` (RSA-OAEP, SHA-256) with Node.js into the quickstart's environment file without printing it, and delete the private key.
+`init` detects the framework and package manager, installs the SDK, and configures the app. It can also install skills. Add `--no-skills` only if the full plugin is installed, Clerk skills were already installed in this agent (including by an earlier `init`), or the user declined agent skills. A URL-served prompt or Claude's MCP-only connector alone does not count. Don't pass `--framework` or `--pm` unless asked; add `--app <application_id>` only when the user selected an application above.
 
 ## Step 1b: Empty directory
 
@@ -143,9 +133,9 @@ Ask which framework to use, defaulting to Next.js. If a lockfile remains in the 
 npx -y clerk@latest init --framework <framework> --pm <package-manager>
 ```
 
-`init` creates the app in a new subdirectory, such as `my-clerk-next-app`, not in the current directory. Run the remaining steps from that subdirectory.
+`init` creates the app in a new subdirectory, such as `my-clerk-next-app`, not in the current directory. Run the remaining steps from that subdirectory. Add `--no-skills` as in Step 1a.
 
-`init` can create Next.js, React Router, Astro, Nuxt, TanStack Start, React, Vue, JavaScript/Vite, and Expo apps. For Express, Fastify, or Hono, create the project with that platform's own tooling first, then follow Step 1a.
+`init` can create Next.js, React Router, Astro, Nuxt, TanStack Start, React, Vue, JavaScript/Vite, and Expo apps. For Express or Fastify, create the project with that platform's own tooling first, then follow Step 1a.
 
 ## Step 1c: Accountless development keys
 
@@ -155,7 +145,13 @@ Frameworks without accountless support need real API keys. There, `init` applies
 
 ## Step 2: Fall back to docs when init is incomplete
 
-If `init` can't detect or support the framework, follow its quickstart below. If it prints remaining steps, follow those, then use the quickstart for the rest:
+If `init` reports the framework is unsupported or undetected, follow the quickstart instead. If it finishes but prints remaining steps, follow those, and use the matching quickstart for anything they don't cover.
+
+For an existing Clerk project with missing integration files, use that quickstart to add only the missing pieces without running `init`.
+
+`init` configures Next.js, React, React Router, Nuxt, TanStack Start, Astro, Vue, JavaScript/Vite, Expo, Express, and Fastify projects, existing iOS and macOS Xcode projects (see the [iOS setup prompt](https://clerk.com/docs/ios/getting-started/quickstart.md)), and Android Gradle projects (see the [Android setup prompt](https://clerk.com/docs/android/getting-started/quickstart.md)).
+
+Use the matching direct quickstart:
 
 - [Next.js](https://clerk.com/docs/nextjs/getting-started/quickstart.md?manual=1)
 - [React](https://clerk.com/docs/react/getting-started/quickstart.md?manual=1)
@@ -168,7 +164,6 @@ If `init` can't detect or support the framework, follow its quickstart below. If
 - [Expo](https://clerk.com/docs/expo/getting-started/quickstart.md?manual=1)
 - [Express](https://clerk.com/docs/expressjs/getting-started/quickstart.md?manual=1)
 - [Fastify](https://clerk.com/docs/fastify/getting-started/quickstart.md?manual=1)
-- [Hono](https://clerk.com/docs/hono/getting-started/quickstart.md?manual=1)
 - [iOS](https://clerk.com/docs/ios/getting-started/quickstart.md?manual=1)
 - [Android](https://clerk.com/docs/android/getting-started/quickstart.md?manual=1)
 - [Chrome extension](https://clerk.com/docs/chrome-extension/getting-started/quickstart.md?manual=1)
@@ -177,7 +172,7 @@ For everything else, use [Clerk's llms.txt](https://clerk.com/llms.txt).
 
 ## Step 3: Add visible auth controls
 
-Skip this step for backend-only projects, such as Express, Fastify, or Hono APIs. For Expo, iOS, and Android, use the native components from the matching quickstart instead.
+Skip this step for backend-only projects, such as Express or Fastify APIs. For Expo, iOS, and Android, use the native components from the matching quickstart instead.
 
 A web app needs sign-in, sign-up, and signed-in user controls, worked into the existing layout or navigation. If they already exist, adapt them instead of duplicating.
 
@@ -251,8 +246,6 @@ If both claim files exist, stop before `auth login`, `open`, or `link`: `open` p
 
 - **`init` claim:** If this is the chosen app, have the user run `npx -y clerk@latest auth login`. On older CLIs, signing in from this folder claims the `init` app and replaces the project's keys; a signed-out `npx -y clerk@latest link` can start that sign-in. If the user chose another app, have them sign in from another folder first.
 - **SDK claim:** Have the user run `npx -y clerk@latest open` in their own terminal to open the claim page, then `npx -y clerk@latest link`. Signing in cannot claim an SDK-created app.
-
-An MCP-created application needs no claim; use its `application_id` as `linked.appId` below.
 
 Once the app is claimed, use the Clerk MCP server for it when the server is connected and its `list_applications` includes `linked.appId` from `npx -y clerk@latest whoami --json`. Read settings with `get_instance_config` and `instance: "development"`, and preview each `patch_instance_config` change with `dry_run` before applying it. Otherwise, review settings with `npx -y clerk@latest config pull` and change them with `npx -y clerk@latest config patch` (supports `--dry-run`), or use the Clerk Dashboard. See [sign-up and sign-in options](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options.md).
 
