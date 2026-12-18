@@ -15,11 +15,25 @@ import {
 
 export const PROMPT_PATH = "skills/clerk-setup/SKILL.md";
 const pluginInstallCommand = "npx -y plugins add clerk/skills --yes";
-const installedPluginCondition =
-  "If the Clerk plugin is installed in this agent, skip installation.";
+const mcpServerUrl = "https://mcp.clerk.com/mcp";
+const quickstartTemplate =
+  "https://clerk.com/docs/<framework>/getting-started/quickstart.md?manual=1";
+const maxCanonicalPromptBytes = 3000;
+const nativeCardTokens = [
+  { label: "Claude suggest_connectors UUID", token: "48a3eb31-a881-4d52-b179-1af31624356a" },
+  {
+    label: "Codex/ChatGPT suggest_plugins ID",
+    token: "plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac",
+  },
+  {
+    label: "Antigravity plugin-card catalog ID",
+    token: "antigravity-plugins-partners/plugin/clerk",
+  },
+];
 
 const frameworkQuickstartUrl =
-  /https:\/\/clerk\.com\/docs\/[^\s`|)>]+\/getting-started\/quickstart[^\s`|)>]*/g;
+  /https:\/\/clerk\.com\/docs\/[^\s`|)<>]+\/getting-started\/quickstart[^\s`|)>]*/g;
+const httpUrlPattern = /https?:\/\/[^\s`|)<>]+/g;
 const absoluteUrl = /^[a-z][a-z\d+.-]*:/i;
 
 function commandSegments(line) {
@@ -172,6 +186,7 @@ function markdownDetails(content) {
   const pluginInstalls = [];
   const globalInstalls = [];
   const quickstartUrls = [];
+  const parsedUrls = [];
   const relativeLinks = [];
   // Track root-level section headings, outermost first. Headings inside a
   // blockquote or list do not make a login step optional.
@@ -269,49 +284,87 @@ function markdownDetails(content) {
           value: match[0],
         });
       }
+      for (const match of value.matchAll(httpUrlPattern)) {
+        const rawUrl = match[0].replace(/[.,;:!]+$/, "");
+        try {
+          const parsed = new URL(rawUrl);
+          parsedUrls.push({
+            line:
+              startLine +
+              value.slice(0, match.index ?? 0).split("\n").length - 1,
+            url: parsed,
+          });
+        } catch {
+          // Ignore malformed templated URLs
+        }
+      }
     },
   );
 
-  return { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks };
-}
-
-function sectionContent(content, heading) {
-  const start = content.indexOf(`## ${heading}\n`);
-  if (start === -1) return "";
-  const afterHeading = content.slice(start + heading.length + 4);
-  const nextHeading = afterHeading.indexOf("\n## ");
-  return nextHeading === -1 ? afterHeading : afterHeading.slice(0, nextHeading);
+  return {
+    commands,
+    globalInstalls,
+    parsedUrls,
+    pluginInstalls,
+    quickstartUrls,
+    relativeLinks,
+  };
 }
 
 export function checkPromptInvariants({ content, filePath, manifest, requirePluginStep = false }) {
   const errors = [];
   const report = (message, line) => errors.push({ filePath, line, message });
-  const { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks } =
-    markdownDetails(content);
+  const {
+    commands,
+    globalInstalls,
+    parsedUrls,
+    pluginInstalls,
+    quickstartUrls,
+    relativeLinks,
+  } = markdownDetails(content);
 
   if (requirePluginStep) {
-    const checklist = (sectionContent(content, "Before you start").split("```")[1] ?? "").replace(/\s+/g, " ");
-    const installSection = sectionContent(content, "Install the Clerk plugin").replace(/\s+/g, " ");
-    if (!checklist.includes("for the coding agents on this machine")) {
-      report("tell the user the plugin installs for the coding agents on this machine");
+    if (Buffer.byteLength(content, "utf8") > maxCanonicalPromptBytes) {
+      report(`keep canonical setup skill at or under ${maxCanonicalPromptBytes} bytes`);
     }
-    if (!checklist.includes("Shall I proceed?")) {
-      report("ask the user for consent in the setup checklist");
+    if (!content.includes("list_applications")) {
+      report("check `list_applications` first when Clerk MCP tools are available");
     }
-    if (!installSection.includes(installedPluginCondition)) {
-      report("skip plugin installation when the plugin is installed in this agent");
+    for (const { label, token } of nativeCardTokens) {
+      if (!content.includes(token)) {
+        report(`include ${label} (${token}) in the setup skill`);
+      }
+    }
+    const hasMcpServerUrl = parsedUrls.some(
+      ({ url }) =>
+        url.protocol === "https:" &&
+        url.hostname === "mcp.clerk.com" &&
+        url.pathname === "/mcp",
+    );
+    if (!hasMcpServerUrl) {
+      report(`include the Clerk MCP server URL (${mcpServerUrl})`);
     }
     if (pluginInstalls.length !== 1) {
       report("include exactly one Clerk plugin install command in the setup skill");
     }
-    for (const { command, headings, line, type } of pluginInstalls) {
-      if (
-        command !== pluginInstallCommand ||
-        type !== "code" ||
-        headings.at(-1) !== "Install the Clerk plugin"
-      ) {
-        report(`use \`${pluginInstallCommand}\` in the plugin install section`, line);
+    for (const { command, line } of pluginInstalls) {
+      if (command !== pluginInstallCommand) {
+        report(`use \`${pluginInstallCommand}\` for the plugin fallback`, line);
       }
+    }
+    if (!content.includes("create_application") || !content.includes("recipient_public_key")) {
+      report("document `create_application` with `recipient_public_key` for MCP key setup");
+    }
+    const dashboardLink = parsedUrls.find(
+      ({ url }) =>
+        url.hostname === "dashboard.clerk.com" ||
+        url.hostname.endsWith(".dashboard.clerk.com"),
+    );
+    if (dashboardLink) {
+      report(
+        "do not point users to dashboard.clerk.com in the lean setup skill",
+        dashboardLink.line,
+      );
     }
   }
 
@@ -328,22 +381,15 @@ export function checkPromptInvariants({ content, filePath, manifest, requirePlug
     }
   }
 
-  // Initialization must be a fenced command, but a login in inline code is just
-  // as required, so check every login that appears before the first init fence.
+  // Initialization must be a fenced command when CLI setup is present, and
+  // login in inline code is just as required, so check every login before init.
   const firstInitIndex = commands.findIndex(
     ({ name, runner, args, type }) =>
       type === "code" && runner && name === "clerk@latest" && args[0] === "init",
   );
-  if (
-    requirePluginStep &&
-    firstInitIndex !== -1 &&
-    pluginInstalls[0]?.line >= commands[firstInitIndex].line
-  ) {
-    report("install the Clerk plugin before initializing Clerk", pluginInstalls[0].line);
-  }
-  if (firstInitIndex === -1) {
+  if (!requirePluginStep && firstInitIndex === -1) {
     report("include Clerk initialization in setup guidance");
-  } else {
+  } else if (firstInitIndex !== -1) {
     const requiredLogin = commands
       .slice(0, firstInitIndex)
       .find(
@@ -363,7 +409,8 @@ export function checkPromptInvariants({ content, filePath, manifest, requirePlug
     report(`use an absolute URL instead of the relative link \`${value}\``, line);
   }
 
-  if (quickstartUrls.length === 0) {
+  const hasQuickstartTemplate = content.includes(quickstartTemplate);
+  if (quickstartUrls.length === 0 && !(requirePluginStep && hasQuickstartTemplate)) {
     report("include at least one concrete framework quickstart .md link");
   }
 
