@@ -1,44 +1,78 @@
-# Runs real Claude Code and Codex agents on the clerk-setup skill from this PR and from main, with Gauge, and fails if
-# the PR's agents leave out the Clerk MCP server more often. See .github/setup-check/check.mjs.
+# Runs real Claude Code and Codex agents on the clerk-setup skill from this PR and from main, with Gauge, and checks
+# whether the PR's agents leave out the Clerk MCP server more often. See .github/setup-check/check.mjs.
 #
-# Not a required check: it reports, and doesn't block merging. Fork PRs don't run it, because they get no secrets.
+# There are two checks, so a PR can wait for the report without a bad result blocking it:
+# - "Setup report is in" is meant to be required. It passes once the report is in, whatever the result. It runs on every
+#   PR, because a required check that never starts blocks the merge, and passes right away if the skill hasn't changed.
+# - "Agents still install Clerk MCP" shows the result. To block merging on a bad result, make this one required, too.
+#
+# Both are skipped on drafts, and on forks, which get no secrets. GitHub counts a skipped check as passed.
 name: Setup check
 
 on:
   pull_request:
     types: [opened, ready_for_review, synchronize, reopened]
-    paths:
-      - 'skills/clerk-setup/**'
-      - '!skills/clerk-setup/evals/**'
-      - '.github/setup-check/**'
-      - '.github/workflows/setup-check.yml'
 
 permissions:
   contents: read
 
 jobs:
-  agents:
-    name: Agents still install Clerk MCP
+  report:
+    name: Setup report is in
     if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # A newer commit waits for the current run instead of canceling it, since Gauge's agents would carry on regardless.
     concurrency:
       group: setup-check-${{ github.event.pull_request.number }}
+    outputs:
+      result: ${{ steps.compare.outcome }}
     steps:
       # This is the PR merged into main, so its first parent is the main it would land on.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: See if the skill or this check changed
+        id: changes
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- skills/clerk-setup ':!skills/clerk-setup/evals' \
+            .github/setup-check .github/workflows/setup-check.yml
+          then echo "No changes to check"
+          else echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v6
+        if: steps.changes.outputs.found
         with:
           node-version: 24
       - name: Get main's skill
+        if: steps.changes.outputs.found
         run: |
           mkdir "$RUNNER_TEMP/main"
           git archive HEAD^1 skills/clerk-setup | tar -x -C "$RUNNER_TEMP/main"
       - name: Run agents on both versions and compare
+        id: compare
+        if: steps.changes.outputs.found
+        continue-on-error: true
+        timeout-minutes: 20
         env:
           GAUGE_API_TOKEN: ${{ secrets.GAUGE_API_TOKEN }}
         run: node .github/setup-check/check.mjs "$RUNNER_TEMP/main/skills/clerk-setup" skills/clerk-setup
+
+  agents:
+    name: Agents still install Clerk MCP
+    needs: report
+    if: needs.report.outputs.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Show the result
+        env:
+          RESULT: ${{ needs.report.outputs.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "Read the report: $RUN_URL"
+          if [ "$RESULT" != success ]; then
+            echo "::error::See the report at $RUN_URL. To try again, choose Re-run all jobs, because Re-run failed jobs repeats only this step."
+            exit 1
+          fi
