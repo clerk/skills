@@ -63,7 +63,7 @@ rm entrypoints/content.ts entrypoints/popup/App.css assets/react.svg public/wxt.
 - pnpm 11 stops the install with `ERR_PNPM_IGNORED_BUILDS` for `browser-tabs-lock` and `core-js`. Neither needs its build script: `pnpm approve-builds '!browser-tabs-lock' '!core-js'`.
 - Use `@clerk/chrome-extension` 3.1.105 or later. Earlier releases fetch Protect scripts remotely, which the Chrome Web Store rejects.
 
-Enable **Native API** in Clerk Dashboard under Native applications, in both your development and production instances. Required for all extension integrations. Production starts with it off. If you cloned your development instance, the clone keeps it on only if development has iOS or Android apps registered. Until it's on, requests fail with `native_api_disabled`.
+Enable **Native API** in Clerk Dashboard under Native applications, in both your development and production instances. Required for all extension integrations. Production usually starts with it off. If you cloned your development instance, the clone keeps it on only if development has iOS or Android apps registered. Until it's on, requests fail with `native_api_disabled`.
 
 In the development instance, turn off **Challenge suspicious sign-ups** (or legacy **Bot sign-up protection**) and **Require Device Intelligence checks** on the Dashboard's **Protections** page. Leave them on in production (see rule 8).
 
