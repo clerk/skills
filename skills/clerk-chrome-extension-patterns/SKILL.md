@@ -26,7 +26,7 @@ metadata:
 5. Extension URLs use `chrome-extension://` not `http://` -- build redirect URLs with `browser.runtime.getURL('/popup.html')`
 6. Without a `key` in the manifest, the CRX ID comes from the extension's folder and changes when you move it or switch computers -- pin it with `key` before adding the ID to allowed origins (see Stable CRX ID)
 7. Content scripts cannot use Clerk directly due to origin restrictions -- Clerk enforces strict allowed origins
-8. In DEVELOPMENT instances, turn OFF **Challenge suspicious sign-ups** and **Require Device Intelligence checks**. Development treats the extension as a browser, and it can't complete either check, so sign-up returns 403 `action_blocked`. Leave both ON in production, where `<ClerkProvider>` and `createClerkClient({ background: true })` use the Native API and neither protection applies. If you cloned production from development, turn both back on and enable the Native API. The Native API is public, so attackers can use it to bypass challenge-based protections -- see [Native API considerations](https://clerk.com/docs/guides/protect/getting-started#native-api-considerations)
+8. In DEVELOPMENT instances, turn OFF **Challenge suspicious sign-ups** and **Require Device Intelligence checks**. Development treats the extension as a browser, and it can't complete either check, so sign-up returns 403 `action_blocked`. Leave both ON in production, where `<ClerkProvider>` and `createClerkClient({ background: true })` use the Native API and neither protection applies. If you cloned production from development, turn both back on. The Native API is public, so attackers can use it to bypass challenge-based protections -- see [Native API considerations](https://clerk.com/docs/guides/protect/getting-started#native-api-considerations)
 9. WXT imports background, content, and unlisted scripts in Node.js at build time -- all runtime code (listeners, env checks, DOM access) goes inside `defineBackground()` / `defineContentScript({ main })` / `defineUnlistedScript()`
 10. Use the function form `manifest: () => ({ ... })` in `wxt.config.ts` whenever the manifest reads `import.meta.env` -- WXT loads `.env` files after evaluating the config
 
@@ -63,7 +63,7 @@ rm entrypoints/content.ts entrypoints/popup/App.css assets/react.svg public/wxt.
 - pnpm 11 stops the install with `ERR_PNPM_IGNORED_BUILDS` for `browser-tabs-lock` and `core-js`. Neither needs its build script: `pnpm approve-builds '!browser-tabs-lock' '!core-js'`.
 - Use `@clerk/chrome-extension` 3.1.105 or later. Earlier releases fetch Protect scripts remotely, which the Chrome Web Store rejects.
 
-Enable **Native API** in Clerk Dashboard under Native applications, in both your development and production instances. Required for all extension integrations. Production starts with it off, and requests fail with `native_api_disabled` until you enable it.
+Enable **Native API** in Clerk Dashboard under Native applications, in both your development and production instances. Required for all extension integrations. Production starts with it off. If you cloned your development instance, the clone keeps it on only if development has iOS or Android apps registered. Until it's on, requests fail with `native_api_disabled`.
 
 In the development instance, turn off **Challenge suspicious sign-ups** (or legacy **Bot sign-up protection**) and **Require Device Intelligence checks** on the Dashboard's **Protections** page. Leave them on in production (see rule 8).
 

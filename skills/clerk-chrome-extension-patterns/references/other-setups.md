@@ -6,7 +6,7 @@ CRITICAL RULES 1-8 in SKILL.md still apply. Rules 9 and 10 are specific to WXT. 
 
 ## What Every Setup Needs
 
-1. In the Clerk Dashboard, enable the **Native API** in both your development and production instances. Production starts with it off, and requests fail with `native_api_disabled` until you enable it. In the development instance only, turn off **Challenge suspicious sign-ups** (or legacy **Bot sign-up protection**) and **Require Device Intelligence checks**. Leave them on in production (see rule 8 in SKILL.md). Rule 8's production note covers `<ClerkProvider>` and `createClerkClient({ background: true })`, which use the Native API. A popup without React doesn't (see Popups Without React).
+1. In the Clerk Dashboard, enable the **Native API** in both your development and production instances. Production starts with it off. If you cloned your development instance, the clone keeps it on only if development has iOS or Android apps registered. Until it's on, requests fail with `native_api_disabled`. In the development instance only, turn off **Challenge suspicious sign-ups** (or legacy **Bot sign-up protection**) and **Require Device Intelligence checks**. Leave them on in production (see rule 8 in SKILL.md). Rule 8's production note covers `<ClerkProvider>` and `createClerkClient({ background: true })`, which use the Native API. A popup without React doesn't (see Popups Without React).
 2. Bundle `@clerk/chrome-extension` `^3.1.105` or later into the extension. Never load Clerk from a CDN or a `<script src="https://...">` tag: the Chrome Web Store rejects remotely hosted code, and 3.1.105 is the first release that doesn't fetch Protect scripts remotely.
 3. Manifest:
    - `permissions`: `["cookies", "storage"]`
