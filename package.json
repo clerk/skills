@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test scripts/*.test.mjs",
+    "test": "node --test scripts/*.test.mjs .github/setup-check/*.test.mjs",
     "check": "concurrently \"pnpm:check:*\"",
     "format:skills": "oxfmt --write \"skills/**/*.md\"",
     "check:format": "oxfmt --check \"skills/**/*.md\"",

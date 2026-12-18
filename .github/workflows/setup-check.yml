@@ -1,0 +1,44 @@
+# Runs real Claude Code and Codex agents on the clerk-setup skill from this PR and from main, with Gauge, and fails if
+# the PR's agents leave out the Clerk MCP server more often. See .github/setup-check/check.mjs.
+#
+# Not a required check: it reports, and doesn't block merging. Fork PRs don't run it, because they get no secrets.
+name: Setup check
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, synchronize, reopened]
+    paths:
+      - 'skills/clerk-setup/**'
+      - '!skills/clerk-setup/evals/**'
+      - '.github/setup-check/**'
+      - '.github/workflows/setup-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  agents:
+    name: Agents still install Clerk MCP
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # A newer commit waits for the current run instead of canceling it, since Gauge's agents would carry on regardless.
+    concurrency:
+      group: setup-check-${{ github.event.pull_request.number }}
+    steps:
+      # This is the PR merged into main, so its first parent is the main it would land on.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Get main's skill
+        run: |
+          mkdir "$RUNNER_TEMP/main"
+          git archive HEAD^1 skills/clerk-setup | tar -x -C "$RUNNER_TEMP/main"
+      - name: Run agents on both versions and compare
+        env:
+          GAUGE_API_TOKEN: ${{ secrets.GAUGE_API_TOKEN }}
+        run: node .github/setup-check/check.mjs "$RUNNER_TEMP/main/skills/clerk-setup" skills/clerk-setup

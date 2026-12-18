@@ -44,3 +44,9 @@ Read `STYLEGUIDE.md` before editing agent-facing setup instructions. It separate
 ## CI checks
 
 The `Test` and `Check` workflows in `.github/workflows/` run npm scripts backed by `scripts/`. Run `pnpm test` to test the checkers and `pnpm run check` to validate the skills.
+
+The `Setup check` workflow runs when `skills/clerk-setup/` changes. Gauge has Claude Code and Codex add Clerk to a Next.js app, with the PR's skill and with the one on `main`, and the check fails if the PR's agents leave out the Clerk MCP server more often. It isn't required to merge. To run it before pushing, sign in with `npx @withgauge/cli auth login`, then pass the `main` and changed skill folders:
+
+```bash
+node .github/setup-check/check.mjs <main-skill-dir> skills/clerk-setup
+```
