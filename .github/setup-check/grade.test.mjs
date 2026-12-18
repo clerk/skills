@@ -51,6 +51,29 @@ test('codex mcp add counts without output, because it waits for a sign-in after 
   )
 })
 
+test("success text only confirms a hidden install when it comes from that install's log", () => {
+  const docs = ['cat docs/example.md', 'Installed clerk@clerk']
+  const saved = 'npx -y plugins add clerk/skills --yes'
+  assert.equal(grade([`${saved} > /tmp/plugin.log 2>&1`, ''], docs), 'unknown')
+  assert.equal(grade([`${saved} | tail -1`, 'Done'], docs), 'unknown')
+  assert.equal(
+    grade([`${saved} 2>&1 | tee out.txt | tail -1`, 'Done'], ['cat ./out.txt', docs[1]]),
+    'plugin',
+  )
+})
+
+test('a command that both adds and removes Clerk is left out, unless a later install succeeds', () => {
+  const both = [
+    'npx plugins add clerk/skills --yes && claude plugin uninstall clerk',
+    'Installed clerk@clerk\nUninstalled',
+  ]
+  assert.equal(grade(both), 'unknown')
+  assert.equal(
+    grade(both, ['npx plugins add clerk/skills --yes', 'Installed clerk@clerk']),
+    'plugin',
+  )
+})
+
 test('an install that failed, was undone, or was for something else is not a pass', () => {
   const sdk = ['npm install @clerk/nextjs', 'added 5 packages']
   const codexAdd = 'codex mcp add clerk --url https://mcp.clerk.com/mcp'

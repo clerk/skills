@@ -40,6 +40,9 @@ const MCP_URL = /\bmcp\.clerk\.com\/mcp/
 const MCP_CONFIG = /\.mcp\.json|\.claude\.json|\.codex\/config\.toml/
 // The command kept some or all of its output from the transcript.
 const HIDES_OUTPUT = /(?<![\d&])1?>\s*(?!&)\S|&>|\|\s*(?:tail|head|grep|rg|sed)\b/
+// The file a command saved its output to.
+const SAVES_OUTPUT =
+  /(?:&>>?|(?<![\d&>])1?>>?|\btee(?:\s+-a)?)\s*["']?(?!&|\/dev\/null)([^\s"';|&<>()]+)/g
 
 /**
  * Grades one run from its `{ command, output }` calls:
@@ -52,29 +55,37 @@ const HIDES_OUTPUT = /(?<![\d&])1?>\s*(?!&)\S|&>|\|\s*(?:tail|head|grep|rg|sed)\
 export function gradeRun(calls) {
   let installed = null
   let unseen = false
+  const logs = new Set()
   let reachedSetup = false
   for (const { command, output } of calls) {
     const ran = onlyCommands(command)
     const printed = output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
     const find = (pattern) => (ran.match(pattern) ?? []).filter((match) => !ASKS_HELP.test(match))
 
-    if (find(REMOVES).length > 0) installed = null
+    const removes = find(REMOVES).length > 0
     const addsPlugin = find(ADDS_PLUGIN).length > 0
     const addsMcp = find(ADDS_MCP)
     const installs = addsPlugin || addsMcp.length > 0
+    const hidesOutput = HIDES_OUTPUT.test(ran)
     // `codex mcp add` saves the server, then waits for a sign-in, so its output is often never recorded.
     const codexWaits =
-      addsMcp.some((add) => /\bcodex\s/.test(add)) && !printed.trim() && !HIDES_OUTPUT.test(ran)
+      addsMcp.some((add) => /\bcodex\s/.test(add)) && !printed.trim() && !hidesOutput
 
     const plugin = PLUGIN_INSTALLED.test(printed)
     const mcp = MCP_ADDED.test(printed)
-    if (plugin || mcp || codexWaits) {
-      // An earlier install's hidden output can turn up later, such as from a log file.
-      if (installs || unseen) installed = plugin ? 'plugin' : 'command'
+    // An install that saved its output to a file can be confirmed by reading that file later.
+    const readsLog = command.split(/[\s"'`;|&<>()/\\]+/).some((word) => logs.has(word))
+    if (removes) {
+      installed = null
+      // One output for both commands doesn't show which of them came last.
+      if (installs) unseen = true
+    } else if (plugin || mcp || codexWaits) {
+      if (installs || readsLog) installed = plugin ? 'plugin' : 'command'
       else unseen = true
-    } else if (installs && (!printed.trim() || HIDES_OUTPUT.test(ran))) {
+    } else if (installs && (!printed.trim() || hidesOutput)) {
       unseen = true
     }
+    if (installs) for (const [, file] of ran.matchAll(SAVES_OUTPUT)) logs.add(file.split('/').pop())
     // Writing the config by hand may work, but nothing confirms it.
     if (MCP_CONFIG.test(command) && MCP_URL.test(command)) unseen = true
     if (
