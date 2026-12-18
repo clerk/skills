@@ -47,7 +47,7 @@ The `Test` and `Check` workflows in `.github/workflows/` run npm scripts backed 
 
 The `Setup check` workflow tests PRs that change `skills/clerk-setup/`, except its `evals/`. Gauge has Claude Code and Codex add Clerk to a Next.js app, with the PR's skill and with the one on `main`. It skips drafts and forks, and reports two checks:
 
-- `Setup report is in` passes once the report is in, whatever the result.
+- `Setup report is in` passes once the report is in, whatever the result. It fails if Gauge couldn't produce one, so re-run it.
 - `Agents still install Clerk MCP` fails if the PR's agents leave out the Clerk MCP server significantly more often, or if too few runs could be graded. It doesn't block merging. To try again, choose **Re-run all jobs**.
 
 To run it before pushing, sign in to Gauge with `npx @withgauge/cli auth login`. Then compare your changes with a copy of the skill from `main`:

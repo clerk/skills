@@ -201,4 +201,7 @@ try {
 const summary = report(outcome, (Date.now() - started) / 60_000)
 console.log(summary)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary)
+// The workflow reads this to tell a bad result from no report at all.
+if (process.env.GITHUB_OUTPUT)
+  appendFileSync(process.env.GITHUB_OUTPUT, `result=${outcome.result}\n`)
 if (outcome.result !== 'passed') process.exitCode = 1
