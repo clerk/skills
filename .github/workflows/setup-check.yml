@@ -23,6 +23,9 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write # for the report comment
     # A newer commit waits for the current run instead of canceling it, since Gauge's agents would carry on regardless.
     concurrency:
       group: setup-check-${{ github.event.pull_request.number }}
@@ -58,7 +61,19 @@ jobs:
         timeout-minutes: 20
         env:
           GAUGE_API_TOKEN: ${{ secrets.GAUGE_API_TOKEN }}
+          REPORT_FILE: ${{ runner.temp }}/report.md
         run: node .github/setup-check/check.mjs "$RUNNER_TEMP/main/skills/clerk-setup" skills/clerk-setup
+      - name: Comment on the PR
+        if: steps.changes.outputs.found
+        # The report is also on the run page, so a failed comment shouldn't block the PR.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          REPORT_FILE: ${{ runner.temp }}/report.md
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash .github/setup-check/comment.sh
       - name: Make sure there's a report
         if: steps.changes.outputs.found && !steps.compare.outputs.result
         run: |
