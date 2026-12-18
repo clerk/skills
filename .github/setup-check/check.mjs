@@ -86,7 +86,9 @@ async function gradeFinished(run) {
   )
 }
 
-const text = (value) => (typeof value === 'string' ? value : JSON.stringify(value ?? ''))
+// No output must stay empty, because the grader treats a missing result differently from a failed one.
+const text = (value) =>
+  typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value)
 
 const isFinished = ({ status }) => /^(SUCCEEDED|FAILED|CANCEL)/.test(status)
 

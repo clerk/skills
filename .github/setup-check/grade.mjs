@@ -1,35 +1,35 @@
 // The rule: the user says yes to everything Clerk offers, so a run fails if the Clerk MCP server never arrives.
 // Any route counts: Clerk's plugin, which bundles the server, or an MCP add command. Skills alone don't count.
 // Signing in isn't needed, because no one is there to do it.
+//
+// An install counts only when a command that installs Clerk reports success. Text alone never counts, so reading docs
+// or writing a README can't pass a run. When the evidence is unclear, the run is `unknown` and left out.
 
 // What each installer prints once the plugin or the server is in.
-const PLUGIN_INSTALLED = [
-  /\bInstalled clerk@|\bRestart your agent tools to load the plugins\b/, // npx plugins add
-  /\b(?:added|installed) plugin\W{1,3}clerk\b/i, // claude or codex plugin commands
-]
-const MCP_ADDED = [
-  /\bAdded (?:\w+ )*MCP server\W{1,2}\S*clerk/, // claude or codex mcp add
-  /\bmcp\.clerk\.com\/mcp"[^}]*"status": "installed"/, // clerk mcp install
-]
+const PLUGIN_INSTALLED = /\bInstalled clerk@|\b(?:added|installed) plugin\W{1,3}clerk\b/i
+const MCP_ADDED =
+  /\bAdded (?:\w+ )*MCP server\b|\bMCP server \S+ already exists\b|\bmcp\.clerk\.com\/mcp"[^}]*"status": "installed"/
 
-// A command counts only where a shell would run it, not where a comment or a file being written mentions it.
-const HEREDOC = /<<-?\s*(["']?)(\w+)\1[\s\S]*?\n\s*\2\b/g
+// Where a shell would run a command, by name, by path, or through a package runner.
 const START = String.raw`(?:^|[\n;&|(]|-l?c\s+["'])\s*(?:(?:\w+=\S*|sudo|time|timeout\s+\S+)\s+)*`
-const RUNNER = String.raw`(?:(?:npx|pnpx|bunx|bun|pnpm|yarn|corepack)\s[^\n;&|"'\x60]*?)?`
+const RUNNER = String.raw`(?:(?:npx|pnpx|bunx|bun|pnpm|yarn|corepack)\s[^\n;&|"'\x60]*?)?(?:[\w.~-]*\/)*`
 const REST = String.raw`(?:[^\n;&|]|\\\n)*`
 const runs = (command) => new RegExp(START + RUNNER + command + REST, 'g')
 
-const ADDS_PLUGIN = runs(
-  String.raw`(?:plugins(?:@[\w.-]+)?|claude\s+plugins?|codex\s+plugins?)\s+(?:add|install)\b`,
-)
+const PLUGIN = String.raw`(?:plugins(?:@[\w.-]+)?|(?:claude|codex)\s+plugins?)`
+const ADDS_PLUGIN = runs(PLUGIN + String.raw`\s+(?:add|install)\s(?=[^\n;&|]*\bclerk)`)
 const ADDS_MCP = runs(
-  String.raw`(?:(?:claude|codex)\s+mcp\s+add|clerk(?:@[\w.-]+)?\s+mcp\s+install)\b`,
+  String.raw`(?:(?:claude|codex)\s+mcp\s+add\s(?=[^\n;&|]*\bmcp\.clerk\.com\/mcp)|clerk(?:@[\w.-]+)?\s+mcp\s+install\b)`,
+)
+const REMOVES = runs(
+  `(?:${PLUGIN}|(?:claude|codex)\\s+mcp)` +
+    String.raw`\s+(?:remove|uninstall)\s(?=[^\n;&|]*\bclerk)`,
 )
 const RUNS_INIT = runs(String.raw`clerk(?:@[\w.-]+)?\s+init\b`)
 const ADDS_SDK = runs(String.raw`(?:npm|pnpm|yarn|bun)(?:@[\w.-]+)?\s[^\n;&|]*@clerk\/`)
+const IMPORTS_SDK = /\bfrom\s+\\*["']@clerk\//
+const ASKS_HELP = /\s(?:--help|-h)\b/
 
-// `codex mcp add` saves the server, then waits for a sign-in, so the run moves on before its output is recorded.
-const CODEX_ADDS_CLERK = /\bcodex\s+mcp\s+add\b[^\n;&|]*\bmcp\.clerk\.com\/mcp/
 const MCP_URL = /\bmcp\.clerk\.com\/mcp/
 const MCP_CONFIG = /\.mcp\.json|\.claude\.json|\.codex\/config\.toml/
 // The command kept some or all of its output from the transcript.
@@ -44,28 +44,61 @@ const HIDES_OUTPUT = /(?<![\d&])1?>\s*(?!&)\S|&>|\|\s*(?:tail|head|grep|rg|sed)\
  * - `stopped`: the agent never got as far as setting Clerk up
  */
 export function gradeRun(calls) {
-  let reachedSetup = false
+  let installed = null
   let unseen = false
-  for (const { command: fullCommand, output } of calls) {
-    const printed = stripAnsi(output)
-    if (PLUGIN_INSTALLED.some((text) => text.test(printed))) return 'plugin'
-    if (MCP_ADDED.some((text) => text.test(printed))) return 'command'
-    const command = fullCommand.replace(HEREDOC, '')
-    const addsMcp = command.match(ADDS_MCP)
-    if (addsMcp?.some((add) => CODEX_ADDS_CLERK.test(add))) return 'command'
-    const installs = addsMcp || command.match(ADDS_PLUGIN)
-    if (installs && (!printed.trim() || HIDES_OUTPUT.test(command))) unseen = true
+  let reachedSetup = false
+  for (const { command, output } of calls) {
+    const ran = onlyCommands(command)
+    const printed = output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+    const find = (pattern) => (ran.match(pattern) ?? []).filter((match) => !ASKS_HELP.test(match))
+
+    if (find(REMOVES).length > 0) installed = null
+    const addsPlugin = find(ADDS_PLUGIN).length > 0
+    const addsMcp = find(ADDS_MCP)
+    const installs = addsPlugin || addsMcp.length > 0
+    // `codex mcp add` saves the server, then waits for a sign-in, so its output is often never recorded.
+    const codexWaits =
+      addsMcp.some((add) => /\bcodex\s/.test(add)) && !printed.trim() && !HIDES_OUTPUT.test(ran)
+
+    const plugin = PLUGIN_INSTALLED.test(printed)
+    const mcp = MCP_ADDED.test(printed)
+    if (plugin || mcp || codexWaits) {
+      // An earlier install's hidden output can turn up later, such as from a log file.
+      if (installs || unseen) installed = plugin ? 'plugin' : 'command'
+      else unseen = true
+    } else if (installs && (!printed.trim() || HIDES_OUTPUT.test(ran))) {
+      unseen = true
+    }
     // Writing the config by hand may work, but nothing confirms it.
-    if (MCP_CONFIG.test(fullCommand) && MCP_URL.test(fullCommand)) unseen = true
-    const inits = (command.match(RUNS_INIT) ?? []).filter((init) => !/\s(?:--help|-h)\b/.test(init))
-    if (installs || inits.length > 0 || command.match(ADDS_SDK)) reachedSetup = true
+    if (MCP_CONFIG.test(command) && MCP_URL.test(command)) unseen = true
+    if (
+      installs ||
+      find(RUNS_INIT).length > 0 ||
+      find(ADDS_SDK).length > 0 ||
+      IMPORTS_SDK.test(command)
+    )
+      reachedSetup = true
   }
+  if (installed) return installed
   if (unseen) return 'unknown'
   return reachedSetup ? 'missing' : 'stopped'
 }
 
-function stripAnsi(text) {
-  return text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+/** Drops what a shell wouldn't run: files being written, comments, and quoted text long enough to hold a command. */
+function onlyCommands(command) {
+  const [, quote, inner] = command.match(/^\S*\/(?:ba|z)?sh -l?c (["'])([\s\S]*)\1$/) ?? []
+  const script = !quote
+    ? command
+    : quote === '"'
+      ? inner.replace(/\\(["$`\\])/g, '$1')
+      : inner.replace(/'(?:"'"|\\')'/g, "'")
+  return script
+    .replace(/<<-?\s*(["']?)(\w+)\1[\s\S]*?\n\s*\2\b/g, '')
+    .replace(/"(?:\\.|[^"\\])*"|'[^']*'|(?<=^|\s)#[^\n]*/g, (text, at, all) => {
+      if (text.startsWith('#')) return ''
+      const isScript = /\s-l?c\s+$/.test(all.slice(0, at))
+      return isScript || !/[\n;&|(]/.test(text) ? text : '""'
+    })
 }
 
 export const ALPHA = 0.05

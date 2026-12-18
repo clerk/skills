@@ -42,9 +42,24 @@ test('codex mcp add counts without output, because it waits for a sign-in after 
     grade(["/bin/bash -lc 'codex mcp add clerk --url https://mcp.clerk.com/mcp'", '']),
     'command',
   )
+})
+
+test('an install that failed, was undone, or was for something else is not a pass', () => {
+  const sdk = ['npm install @clerk/nextjs', 'added 5 packages']
+  const codexAdd = 'codex mcp add clerk --url https://mcp.clerk.com/mcp'
+  const pluginAdd = ['npx -y plugins add clerk/skills --yes', 'Installed clerk@clerk']
+  const after = (...calls) => grade(...calls, sdk)
+  assert.equal(after([codexAdd, 'bash: codex: command not found']), 'missing')
+  assert.equal(after([codexAdd, ''], ['codex mcp remove clerk', 'Removed']), 'missing')
+  assert.equal(after(pluginAdd, ['claude plugin uninstall clerk', 'Uninstalled']), 'missing')
   assert.equal(
-    grade(["/bin/bash -lc 'codex mcp add other --url https://example.com/mcp'", '']),
-    'unknown',
+    after(['npx plugins add other/plugin', 'Restart your agent tools to load the plugins.']),
+    'missing',
+  )
+  assert.equal(after(['codex mcp add other --url https://example.com/mcp', '']), 'missing')
+  assert.equal(
+    after(['claude mcp add clerk https://mcp.clerk.com/mcp', 'MCP server clerk already exists']),
+    'command',
   )
 })
 
@@ -80,6 +95,12 @@ test('text that only mentions an install is not an install', () => {
     grade(['echo "# Run `npx plugins add clerk/skills` later" >> README.md', ''], init),
     'missing',
   )
+  assert.equal(
+    grade(['git commit -m "docs; codex mcp add clerk --url https://mcp.clerk.com/mcp"', ''], init),
+    'missing',
+  )
+  // Success text without an install is unclear, so the run is left out instead of passing.
+  assert.equal(grade(['cat docs/mcp.md', 'You should see: Installed clerk@clerk'], init), 'unknown')
   assert.equal(
     grade(['printf "# Run `npx clerk@latest init` or `clerk env pull`\\n" > .env.example', '']),
     'stopped',
