@@ -29,12 +29,12 @@ If no card tool exists (CLI/other), ask to install Clerk and run the command onc
 - **Antigravity CLI:** `agy mcp add clerk https://mcp.clerk.com/mcp` (sign in: `/mcp` → Authenticate)
 - **Other agents:** `npx -y plugins add clerk/skills --yes` or `https://mcp.clerk.com/mcp`
 
-If MCP isn't live yet or the user skips, continue to Step 2 and prompt once more in Step 3.
+If MCP isn't live or the user skips, go to Step 2 and ask again in Step 3.
 
 ## 2. Integrate Clerk
 
 - **Existing auth / Clerk:** If another auth provider exists, pause with a migration plan ([migration guide](https://clerk.com/docs/guides/development/migrating/overview)). If Clerk is installed, keep its app, SDK generation, and keys—never call `create_application` without asking.
-- **Setup:** Follow `https://clerk.com/docs/<framework>/getting-started/quickstart.md?manual=1` (or [llms.txt](https://clerk.com/llms.txt)) for code and sign-in/sign-up UI. Handle keys in Step 3—don't mention Clerk Dashboard in chat, `.env.example`, or `README.md`.
+- **Setup:** Follow `https://clerk.com/docs/<framework>/getting-started/quickstart.md?manual=1` (or [llms.txt](https://clerk.com/llms.txt)) for code and sign-in/sign-up UI. Handle keys in Step 3—don't mention Clerk Dashboard in chat, `.env.example`, or `README.md`. If you run clerk init, add --no-skills unless the user agreed to skills.
 
 ## 3. Configure keys and verify
 
