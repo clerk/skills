@@ -12,7 +12,7 @@ metadata:
 
 ## 1. Connect Clerk MCP first
 
-If Clerk MCP tools exist (load deferred tools if needed), call `list_applications`. If signed in, go to Step 2.
+If Clerk MCP tools exist (load if deferred), call `list_applications`. If signed in, go to Step 2.
 
 Otherwise, offer to connect Clerk before editing files:
 
@@ -22,18 +22,18 @@ Otherwise, offer to connect Clerk before editing files:
 
 Reply in 1–2 short sentences (no plan or bullets), ask whether to connect Clerk or continue without it, and wait before editing files.
 
-If no card tool exists (CLI/other), ask to install Clerk and run the command once approved (never tell the user to run it or run login):
+If no card tool exists, ask to install Clerk MCP, with or without its agent skills. Once approved, run one command (never tell the user to run it or run login):
 
+- **With skills, or other agents:** `npx -y plugins add clerk/skills --yes` (sign in as below)
 - **Claude Code CLI:** `claude mcp add --transport http clerk https://mcp.clerk.com/mcp` (sign in: `/mcp` → Authenticate)
 - **Codex CLI:** `codex mcp add clerk --url https://mcp.clerk.com/mcp` (sign in: `codex mcp login clerk`)
 - **Antigravity CLI:** `agy mcp add clerk https://mcp.clerk.com/mcp` (sign in: `/mcp` → Authenticate)
-- **Other agents:** `npx -y plugins add clerk/skills --yes` or `https://mcp.clerk.com/mcp`
 
 If MCP isn't live or the user skips, go to Step 2 and ask again in Step 3.
 
 ## 2. Integrate Clerk
 
-- **Existing auth / Clerk:** If another auth provider exists, pause with a migration plan ([migration guide](https://clerk.com/docs/guides/development/migrating/overview)). If Clerk is installed, keep its app, SDK generation, and keys—never call `create_application` without asking.
+- **Existing auth / Clerk:** If another auth provider exists, pause with a [migration plan](https://clerk.com/docs/guides/development/migrating/overview). If Clerk is installed, keep its app, SDK generation, and keys—never call `create_application` without asking.
 - **Setup:** Follow `https://clerk.com/docs/<framework>/getting-started/quickstart.md?manual=1` (or [llms.txt](https://clerk.com/llms.txt)) for code and sign-in/sign-up UI. Handle keys in Step 3—don't mention Clerk Dashboard in chat, `.env.example`, or `README.md`. If you run clerk init, add --no-skills unless the user agreed to skills.
 
 ## 3. Configure keys and verify
