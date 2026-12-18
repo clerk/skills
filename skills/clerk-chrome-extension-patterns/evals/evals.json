@@ -4,12 +4,13 @@
     {
       "id": 1,
       "prompt": "i need to wrap my chrome extension popup in ClerkProvider from @clerk/chrome-extension. what props does it need for redirect URLs to work inside a chrome extension?",
-      "expected_output": "ClerkProvider with publishableKey, redirect URLs using chrome.runtime.getURL",
+      "expected_output": "ClerkProvider with publishableKey, redirect URLs using browser.runtime.getURL",
       "scaffold": "chrome-ext-basic-auth",
       "expectations": [
         "Imports ClerkProvider from @clerk/chrome-extension (not @clerk/react or @clerk/nextjs)",
         "Passes publishableKey prop to ClerkProvider",
-        "Uses chrome.runtime.getURL for redirect URL props (afterSignOutUrl, signInFallbackRedirectUrl, or similar)",
+        "Reads the publishable key from import.meta.env.WXT_CLERK_PUBLISHABLE_KEY (not process.env.PLASMO_PUBLIC_*)",
+        "Uses browser.runtime.getURL (WXT) or chrome.runtime.getURL for redirect URL props (afterSignOutUrl, signInFallbackRedirectUrl, or similar)",
         "Uses SignInButton or SignUpButton for unauthenticated state",
         "Uses UserButton or user profile component for authenticated state"
       ]
@@ -23,8 +24,9 @@
         "Imports createClerkClient from @clerk/chrome-extension/client (not @clerk/chrome-extension)",
         "Calls createClerkClient with background: true option",
         "Checks clerk.session before calling getToken()",
-        "Returns true from the chrome.runtime.onMessage listener to keep connection open for async sendResponse",
-        "Explains that background: true keeps the session fresh when popup is closed"
+        "Returns true from the runtime.onMessage listener to keep connection open for async sendResponse",
+        "Explains that background: true keeps the session fresh when popup is closed",
+        "Puts the listener inside defineBackground() in entrypoints/background.ts"
       ]
     },
     {
@@ -34,10 +36,11 @@
       "scaffold": "chrome-ext-basic-auth",
       "expectations": [
         "Explains that Clerk cannot be used directly in content scripts due to origin restrictions",
-        "Uses chrome.runtime.sendMessage to request auth state from background service worker",
+        "Uses browser.runtime.sendMessage (or chrome.runtime.sendMessage) to request auth state from background service worker",
         "Background script uses createClerkClient from @clerk/chrome-extension/client",
         "Shows how to conditionally inject UI based on the response",
-        "Handles the async nature of message passing with return true in background listener"
+        "Handles the async nature of message passing with return true in background listener",
+        "Defines the content script with defineContentScript({ matches, main }) in entrypoints/"
       ]
     },
     {
@@ -49,7 +52,7 @@
         "States clearly that OAuth is NOT supported in the popup or side panel",
         "Explains that OAuth requires a redirect from the Identity Provider which Chrome extensions do not support",
         "Introduces the syncHost approach to delegate auth to a companion web app",
-        "Mentions adding PLASMO_PUBLIC_CLERK_SYNC_HOST env var",
+        "Mentions adding the WXT_CLERK_SYNC_HOST env var",
         "Mentions adding syncHost prop to ClerkProvider"
       ]
     },
@@ -60,23 +63,87 @@
       "scaffold": "chrome-ext-basic-auth",
       "expectations": [
         "Introduces the syncHost feature to sync auth state from web app to extension",
-        "Shows PLASMO_PUBLIC_CLERK_SYNC_HOST env var setup for dev and prod",
+        "Shows WXT_CLERK_SYNC_HOST env var setup for dev (.env.development) and prod (.env.production)",
         "Shows adding syncHost prop to ClerkProvider",
-        "Shows host_permissions configuration in package.json manifest",
+        "Shows host_permissions configuration in the wxt.config.ts manifest",
         "Shows the curl command to add extension ID to allowed_origins via Clerk API"
       ]
     },
     {
       "id": 6,
       "prompt": "every time i rebuild my chrome extension, the extension ID changes and clerk auth breaks because the redirect URLs don't match. how do i fix this?",
-      "expected_output": "Pin the extension ID by providing a consistent key in the manifest, then update Clerk Dashboard with the stable chrome-extension:// URL",
+      "expected_output": "Without a key, Chrome derives the extension ID from the folder the extension loads from. Pin the ID with a consistent key in the manifest, then add the stable chrome-extension:// origin to allowed_origins via the Clerk API",
       "scaffold": "chrome-ext-basic-auth",
       "expectations": [
-        "Explains that the extension ID changes because Chrome derives it from the key field",
-        "Shows how to pin the extension ID by providing a consistent key via .env.chrome and package.json",
-        "Mentions the CRX_PUBLIC_KEY env var and manifest key field",
-        "Mentions updating the Clerk Dashboard or allowed_origins with the stable chrome-extension:// URL",
-        "Notes that Plasmo Itero can generate the keypair"
+        "Explains that without a key in the manifest, Chrome derives the extension ID from the folder the extension loads from",
+        "Shows how to pin the extension ID by providing a consistent key via .env.chrome and the wxt.config.ts manifest",
+        "Mentions the WXT_CRX_PUBLIC_KEY env var and manifest key field",
+        "Mentions adding the stable chrome-extension:// origin to allowed_origins via the Clerk API",
+        "Shows the openssl commands to generate the key, public key, and CRX ID"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "i'm migrating my clerk chrome extension from plasmo to wxt. what do i need to change?",
+      "expected_output": "Rename env vars to the WXT_ prefix, move the manifest from package.json to wxt.config.ts, move entrypoints, wrap the background in defineBackground, use browser.*, and reuse the existing public key",
+      "scaffold": "chrome-ext-basic-auth",
+      "expectations": [
+        "Renames PLASMO_PUBLIC_* env vars to WXT_* and reads them with import.meta.env",
+        "Moves the manifest config from package.json to wxt.config.ts using the function form manifest: () => ({ ... })",
+        "Moves the background to entrypoints/background.ts wrapped in defineBackground()",
+        "Uses browser.* instead of chrome.*",
+        "Reuses the existing public key as WXT_CRX_PUBLIC_KEY in .env.chrome so the CRX ID stays the same"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "my chrome extension uses syncHost with my local web app. when i try to sign in to the extension i get 'Unable to authenticate this browser for your development instance'. how do i fix it?",
+      "expected_output": "Open the web app in the same browser first so the dev browser cookie exists; if it persists, clear localhost __clerk cookies and reload the web app",
+      "scaffold": "chrome-ext-basic-auth",
+      "expectations": [
+        "Explains that in development the extension uses the dev browser cookie the web app sets on localhost",
+        "Tells the user to open the web app (e.g. http://localhost:5173) in the same browser, then retry",
+        "Explains that cookies are shared across localhost ports, so another Clerk app can overwrite the cookie",
+        "Tells the user to delete __clerk/__client cookies for http://localhost in DevTools and reload the web app if the error persists"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "should i add a token cache to my clerk chrome extension so the session survives the popup closing?",
+      "expected_output": "No. The SDK already persists the client token in chrome.storage.local for ClerkProvider and createClerkClient({ background: true }); tokenCache isn't used by @clerk/chrome-extension, so remove it",
+      "scaffold": "chrome-ext-basic-auth",
+      "expectations": [
+        "Says no token cache is needed",
+        "Explains that ClerkProvider and createClerkClient({ background: true }) persist the client token in chrome.storage.local by default",
+        "Tells the user to remove a tokenCache prop if present (not used by @clerk/chrome-extension)",
+        "Does not recommend storing auth in localStorage",
+        "Mentions storageCache only as an optional override for a different store"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Sign-up fails with a 403 in my Chrome extension in development. Sign-in with an existing user works. It's WXT + React with @clerk/chrome-extension. What's wrong and how do I fix it? Is there anything I need to do differently when I go to production?",
+      "expected_output": "Development treats the extension as a browser, so Challenge suspicious sign-ups and Require Device Intelligence checks block sign-up with 403 action_blocked. Turn both off in the development instance only. In production, leave both on and enable the Native API; a production instance cloned from development needs both turned back on",
+      "scaffold": "chrome-ext-basic-auth",
+      "expectations": [
+        "Explains that the development instance treats the extension as a browser, so it can't complete Challenge suspicious sign-ups or Require Device Intelligence checks",
+        "Tells the user to turn off Challenge suspicious sign-ups (or legacy Bot sign-up protection) and Require Device Intelligence checks in the development instance only",
+        "Says to leave both protections on in production",
+        "Says to enable the Native API in the production instance",
+        "Mentions turning both protections back on if the production instance was cloned from development"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "I'm building a Chrome extension with a Vue popup (not React). Users should be able to sign in inside the popup with email, and some of them sign in to our web app with Google, so the popup should pick up that session too. My background worker also needs a Clerk token to call our API. Set it up for me, for development and production.",
+      "expected_output": "A Vue popup uses createClerkClient() from @clerk/chrome-extension/client, which without background: true ignores syncHost and keeps its own session, so it can't pick up the web app's Google session or share its sign-in with the worker. Recommend a React popup with ClerkProvider and syncHost for those needs, and use createClerkClient({ publishableKey, syncHost, background: true }) in the worker",
+      "expectations": [
+        "Explains that a popup without React uses createClerkClient() from @clerk/chrome-extension/client",
+        "Explains that without background: true this client ignores syncHost, so the Vue popup can't pick up the web app's Google session",
+        "Explains that the Vue popup's sign-in isn't shared with the background worker",
+        "Recommends a React popup with <ClerkProvider> and syncHost when the popup needs the web app session or a session shared with the worker",
+        "Uses createClerkClient({ publishableKey, syncHost, background: true }) in the background worker",
+        "Does not tell the user to turn off Challenge suspicious sign-ups or Require Device Intelligence checks in production"
       ]
     }
   ]
