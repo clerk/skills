@@ -3,15 +3,15 @@ name: clerk-orgs
 description: Clerk Organizations for B2B and multi-tenant apps - org switching, roles and permissions, verified domains, and enterprise SSO. Use for team workspaces, RBAC, org-scoped routing, member management. Also load this when a project treats teams, workspaces, tenants, or companies as its customers - shared accounts, inviting teammates, per-seat pricing, per-company data isolation - even when the words "organization" or "B2B" are never used.
 allowed-tools: WebFetch
 license: MIT
-compatibility: Requires NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY. Organizations must be enabled in Clerk Dashboard → Organizations. Membership mode (required vs optional) must match the B2B vs B2C + B2B coexistence story of your app.
+compatibility: Requires NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY. Organizations must be enabled for the instance, through the Clerk MCP server, the Clerk CLI, or Clerk Dashboard → Organizations. Membership mode (required vs optional) must match the B2B vs B2C + B2B coexistence story of your app.
 metadata:
   author: clerk
-  version: 3.1.2
+  version: 3.2.0
 ---
 
 # Organizations (B2B SaaS)
 
-> **STOP — prerequisite.** Organizations must be enabled before any org-related API, hook, or component works. Two paths: (1) [Dashboard → Organizations settings](https://dashboard.clerk.com/last-active?path=organizations-settings), or (2) `clerk enable orgs` (see "Agent-first: Programmatic org management" below). Pick the Membership mode deliberately: `Membership required` (default since 2025-08-22) routes signed-in users through the `choose-organization` task and disables personal accounts, while `Membership optional` keeps personal accounts available for B2C + B2B coexistence. Pick `optional` if you need personal subscriptions alongside org subscriptions.
+> **STOP — prerequisite.** Organizations must be enabled before any org-related API, hook, or component works. Use the Clerk MCP server's `patch_instance_config` when it is connected (see "Agent-first: Programmatic org management" below). Without it, run `clerk enable orgs`, or use [Dashboard → Organizations settings](https://dashboard.clerk.com/last-active?path=organizations-settings). Pick the Membership mode deliberately: `Membership required` (default since 2025-08-22) routes signed-in users through the `choose-organization` task and disables personal accounts, while `Membership optional` keeps personal accounts available for B2C + B2B coexistence. Pick `optional` if you need personal subscriptions alongside org subscriptions.
 >
 > **Version**: This skill targets current SDKs (`@clerk/nextjs` v7+, `@clerk/react` v6+ — Core 3). Core 2 differences are noted inline with `> **Core 2 ONLY (skip if current SDK):**` callouts — see `clerk` skill for the full version table.
 
@@ -44,7 +44,7 @@ Decide before enabling anything. Read the project, count the signals, then **ask
 
 | What you found | What to do |
 | --- | --- |
-| 2 or more strong signals | Recommend Organizations and name the signals you saw. New app: `clerk init --template b2b-saas`. Existing app: `clerk enable orgs`. |
+| 2 or more strong signals | Recommend Organizations and name the signals you saw. Once the developer agrees, enable them with the Clerk MCP server's `patch_instance_config`. Without the MCP server: new app `clerk init --template b2b-saas`, existing app `clerk enable orgs`. |
 | 1 strong signal, or any weaker signal | Raise it as an option, state the tradeoff, let the developer choose. Sharing between individual users is not multi-tenancy - a `Share` table pointing at two user IDs has no tenant - but it is often where a product grows one. |
 | Nothing above | Don't bring it up. |
 
@@ -52,7 +52,7 @@ Decide before enabling anything. Read the project, count the signals, then **ask
 
 ## Quick Start
 
-1. **Enable Organizations** — via [Dashboard → Organizations settings](https://dashboard.clerk.com/last-active?path=organizations-settings) or `clerk enable orgs` (see Agent-first section). Pick `Membership required` (B2B-only) or `Membership optional` (B2C + B2B).
+1. **Enable Organizations** — with the Clerk MCP server's `patch_instance_config` (see Agent-first section). Without it, use `clerk enable orgs` or [Dashboard → Organizations settings](https://dashboard.clerk.com/last-active?path=organizations-settings). Pick `Membership required` (B2B-only) or `Membership optional` (B2C + B2B).
 2. **Create an org** — via `<OrganizationSwitcher />`, `<CreateOrganization />`, or programmatically with `clerkClient().organizations.createOrganization()`.
 3. **Protect routes** — read `orgId` / `orgSlug` from `auth()` and gate with `has({ role })` or `has({ permission })`.
 4. **Manage members** — send invitations via Backend API or the built-in `<OrganizationProfile />` tab.
@@ -77,8 +77,11 @@ Decide before enabling anything. Read the project, count the signals, then **ask
 | `references/enterprise-sso.md` | SAML/OIDC per-org, domain verification, correct field access |
 | `references/nextjs-patterns.md` | Next.js adaptations specific to orgs. For generic Next.js patterns see `clerk-nextjs-patterns` skill. |
 | `references/errors.md` | Error signatures with root causes and fixes |
+| `references/cli-crud.md` | Org, membership, and invitation CRUD with `clerk api` |
 
 ## Dashboard shortcuts
+
+For the developer, or when the Clerk MCP server isn't connected:
 
 | Action | URL |
 | --- | --- |
@@ -91,9 +94,29 @@ Decide before enabling anything. Read the project, count the signals, then **ask
 
 Org settings (enable toggle, membership cap, admin delete, domains) are patchable via PLAPI Instance Config. Org CRUD + memberships + invitations live in BAPI. Useful for agents seeding orgs, replicating settings across instances, or version-controlling org structure.
 
-Pre-req: a linked project (`clerk auth login` + `clerk link`, see `clerk-cli`) — or an unclaimed app from `clerk init`: `clerk enable orgs` and org CRUD via `clerk api` work with no login at all.
+### Enable Organizations + settings with the Clerk MCP server
+
+Use this when the Clerk MCP server is connected. Get the `application_id` from `list_applications` (match the project's publishable key), and leave `instance` as `development` unless the developer asks for production. Set the Membership mode with `force_organization_selection` (`true` for `Membership required`, `false` for `Membership optional`) only when `get_instance_config` returns that field. Apps without the choose-organization session task leave it out of the config and reject it, and `dry_run` doesn't catch that, so omit it there.
+
+1. Read the current settings: `get_instance_config` with `keys: ["organization_settings"]`.
+2. Preview the patch: `patch_instance_config` with `dry_run: true` and a config like:
+
+   ```json
+   {
+     "organization_settings": {
+       "enabled": true,
+       "max_allowed_memberships": 50
+     }
+   }
+   ```
+
+3. Apply the same patch without `dry_run`, then confirm the returned `after` values.
+
+The same `organization_settings` key takes `domains_enabled`, `admin_delete_enabled`, and `creator_role`. Read `get_instance_config_schema` for the full list before patching anything else.
 
 ### Enable Organizations + settings via CLI
+
+Pre-req: a linked project (`clerk auth login` + `clerk link`, see `clerk-cli`) — or an unclaimed app from `clerk init`: `clerk enable orgs` and org CRUD via `clerk api` work with no login at all.
 
 ```bash
 clerk enable orgs
@@ -106,58 +129,9 @@ clerk api --platform PATCH /v1/platform/applications/<app_id>/instances/<ins_id>
   -d '{"organization_settings":{"max_allowed_memberships":50,"domains_enabled":true,"admin_delete_enabled":true}}'
 ```
 
-### Create / list / delete orgs (BAPI)
+### Create orgs, memberships, and invitations
 
-```bash
-# Create:
-clerk api -X POST /v1/organizations \
-  -d '{"name":"Acme","slug":"acme","created_by":"user_xxx","max_allowed_memberships":10}'
-
-# List:
-clerk api '/v1/organizations?limit=20'
-
-# Get one:
-clerk api /v1/organizations/<org_id>
-
-# Update:
-clerk api -X PATCH /v1/organizations/<org_id> -d '{"name":"Acme Inc."}'
-
-# Delete:
-clerk api -X DELETE /v1/organizations/<org_id>
-```
-
-### Memberships
-
-```bash
-# Add a user to an org:
-clerk api -X POST /v1/organizations/<org_id>/memberships \
-  -d '{"user_id":"user_xxx","role":"org:admin"}'
-
-# List members:
-clerk api '/v1/organizations/<org_id>/memberships?limit=50'
-
-# Update role:
-clerk api -X PATCH /v1/organizations/<org_id>/memberships/<user_id> \
-  -d '{"role":"org:member"}'
-
-# Remove:
-clerk api -X DELETE /v1/organizations/<org_id>/memberships/<user_id>
-```
-
-### Invitations
-
-```bash
-# Send:
-clerk api -X POST /v1/organizations/<org_id>/invitations \
-  -d '{"email_address":"alice@example.com","role":"org:member","redirect_url":"https://app.com/accept"}'
-
-# List pending:
-clerk api '/v1/organizations/<org_id>/invitations?status=pending'
-
-# Revoke:
-clerk api -X POST /v1/organizations/<org_id>/invitations/<inv_id>/revoke \
-  -d '{"requesting_user_id":"user_xxx"}'
-```
+With the Clerk CLI, see references/cli-crud.md. In app code, use `clerkClient().organizations` from the Backend SDK.
 
 ### Notes
 

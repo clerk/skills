@@ -7,9 +7,9 @@ license: MIT
 
 # Clerk CLI
 
-The `clerk` binary is a pre-authenticated gateway to Clerk's Backend API and Platform API, plus project-level tooling (auth, linking, env pulls, instance config). When the user asks anything that touches a Clerk resource, reach for `clerk` first instead of hand-rolling `curl`.
+The `clerk` binary is a pre-authenticated gateway to Clerk's Backend API and Platform API, plus project-level tooling (auth, linking, env pulls, instance config). When the Clerk MCP server is connected, use its tools for work in the user's Clerk account: creating applications and getting keys, instance config, Organizations, Billing, native apps, and production. Reach for `clerk` for what the MCP server doesn't cover, or when it isn't connected, instead of hand-rolling `curl`.
 
-For setup or `init` requests, use the [`clerk-setup`](../clerk-setup/SKILL.md) skill as the source of truth. Its package-runner, accountless, migration, and init-first guidance takes precedence over the general operational prerequisites below.
+For setup or `init` requests, use the [`clerk-setup`](../clerk-setup/SKILL.md) skill as the source of truth. Its guidance takes precedence over the general operational prerequisites below.
 
 > This skill targets clerk `latest`. If `clerk --version` disagrees with the latest available CLI, refresh it with `clerk update`, or invoke the latest through a package runner such as `bunx clerk@latest`. The binary is always the source of truth, so run `clerk <command> --help` to verify anything this skill claims.
 
@@ -24,14 +24,14 @@ Most AI coding agents default to running shell commands in a sandbox where the u
 - **Outbound network access to Clerk**: every Backend and Platform API call.
 - **Browser + localhost OAuth callback**: `clerk auth login` needs both.
 
-In agent mode, the CLI now does a **best-effort warn-once check** at the host-sensitive library boundaries. When it detects that host-only Clerk state or system capabilities are unavailable, it emits:
+In agent mode, the CLI warns once when host-only Clerk state or system capabilities look unavailable:
 
 ```text
 Host-only Clerk state or system capabilities may be unavailable in agent mode. This may be a sandboxed run.
 Re-run this command on the host shell before trusting auth, link, env, or API failures.
 ```
 
-Treat that warning as authoritative. The command may continue, but any auth, link, env, config, API, browser, or OAuth callback failure from that invocation is untrusted until you rerun the same command on the host.
+Treat that warning as authoritative: any auth, link, env, config, API, browser, or OAuth callback failure from that run is untrusted until you rerun it on the host.
 
 **Prefer these commands on the user's host shell, not in a sandbox:**
 

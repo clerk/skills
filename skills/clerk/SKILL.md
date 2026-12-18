@@ -3,12 +3,14 @@ name: clerk
 description: Clerk authentication router. Use when user asks about Clerk CLI operations, adding authentication, setting up Clerk, custom sign-in flows, Swift or native iOS auth, native Android auth, Next.js patterns, React patterns, Vue patterns, Nuxt patterns, Astro patterns, TanStack Start patterns, Expo patterns, React Router patterns, Chrome Extension patterns, organizations, billing, subscriptions, payments, pricing, plans, seat-based pricing, feature entitlements, syncing users, migrating or importing users from another auth provider, protecting or instrumenting an MCP server, testing, impersonating a user, testing webhooks locally, reading Application Logs to debug a sign-in or sign-up, or registering and checking your own MCP server with `clerk agents mcp`. Automatically routes to the specific skill based on their task.
 license: MIT
 metadata:
-  version: 2.0.3
+  version: 2.1.0
 ---
 
 # Clerk Skills Router
 
 The Clerk plugin bundles these skills and the Clerk MCP server. For a new Clerk setup, use `clerk-setup`, which checks for the plugin and offers to install it before setting up the project.
+
+Use the Clerk MCP server for work in the user's Clerk account: creating the application and getting its keys, changing sign-in options, enabling Organizations or Billing, registering native apps, and taking the app to production. Read the current setting with `get_instance_config` before changing it with `patch_instance_config`, and preview the change with `dry_run`. Fall back to the Clerk CLI or the Clerk Dashboard only when the MCP server isn't connected or has no tool for the step.
 
 ## Version Detection
 
@@ -35,7 +37,7 @@ All skills are written for the current SDK. When something differs in Core 2, it
 **Adding Clerk to your project** → Use `clerk-setup`
 
 - Framework detection and quickstart
-- Environment setup, API keys, temporary dev keys via `clerk init`
+- Environment setup and API keys through the Clerk MCP server, or temporary development keys when the developer has no Clerk account yet
 - Planning a switch from another auth provider
 - Native iOS and macOS apps in Xcode, through the iOS setup prompt
 - Native Android apps with Gradle, through the Android setup prompt

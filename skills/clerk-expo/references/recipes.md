@@ -27,7 +27,7 @@ const { signOut } = useClerk()
 
 ## Organization switching (B2B)
 
-Organizations must be enabled in the dashboard. For deeper org work (roles, invitations, RBAC) load the `clerk-orgs` skill — the hooks are identical in Expo.
+Organizations must be enabled for the instance (the `clerk-orgs` skill enables them with the Clerk MCP server). For deeper org work (roles, invitations, RBAC) load the `clerk-orgs` skill — the hooks are identical in Expo.
 
 ```tsx
 import { useOrganization, useOrganizationList } from '@clerk/expo'

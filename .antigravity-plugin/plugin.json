@@ -3,12 +3,12 @@
   "name": "clerk",
   "displayName": "Clerk",
   "version": "1.0.0",
-  "description": "Add authentication and user management with Clerk. Skills for setup, frameworks, organizations, billing, webhooks, and testing, plus the Clerk MCP server.",
+  "description": "Add Clerk auth from your agent. The Clerk MCP server creates your app and keys, with skills for setup, frameworks, organizations, billing, and testing.",
   "logo": "assets/antigravity-logo.svg",
   "suggestedPrompts": [
     "Add Clerk auth to my Next.js app",
-    "Set up organizations for my B2B app",
-    "Sync users to Postgres via Clerk webhooks"
+    "Add Organizations so my users can invite their team",
+    "Take my Clerk app to production"
   ],
   "author": {
     "name": "Clerk",
