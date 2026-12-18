@@ -7,8 +7,14 @@
 
 // What each installer prints once the plugin or the server is in.
 const PLUGIN_INSTALLED = /\bInstalled clerk@|\b(?:added|installed) plugin\W{1,3}clerk\b/i
-const MCP_ADDED =
-  /\bAdded (?:\w+ )*MCP server\b|\bMCP server \S+ already exists\b|\bmcp\.clerk\.com\/mcp"[^}]*"status": "installed"/
+const MCP_ADDED = new RegExp(
+  [
+    String.raw`\bAdded (?:\w+ )*MCP server\b`, // claude or codex mcp add
+    String.raw`\bMCP server \S+ already exists\b`, // claude mcp add
+    String.raw`→ [^\n]*: installed\b`, // clerk mcp install
+    String.raw`\bmcp\.clerk\.com\/mcp"[^}]*"status": "installed"`, // clerk mcp install --json
+  ].join('|'),
+)
 
 // Where a shell would run a command, by name, by path, or through a package runner.
 const START = String.raw`(?:^|[\n;&|(]|-l?c\s+["'])\s*(?:(?:\w+=\S*|sudo|time|timeout\s+\S+)\s+)*`
@@ -102,7 +108,7 @@ function onlyCommands(command) {
 }
 
 export const ALPHA = 0.05
-export const MIN_GRADED = 9 // of 12 per version; fewer is inconclusive, which also fails the check
+export const MIN_GRADED = 9 // of 12 per version; a pass needs this many, and fewer is inconclusive, which also fails
 
 /** One-sided Fisher exact test: the chance of the PR failing at least this often if both versions are the same. */
 export function fisher(prFailed, prTotal, mainFailed, mainTotal) {

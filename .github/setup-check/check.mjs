@@ -1,7 +1,7 @@
 // Runs real Claude Code and Codex agents on this PR's clerk-setup skill and on main's, with Gauge, and fails if the
 // PR's agents finish setup without the Clerk MCP server more often. See grade.mjs for the rule.
 //
-//   node .github/setup-check/check.mjs <main-skill-dir> <pr-skill-dir>
+//   node .github/setup-check/check.mjs "$MAIN_SKILL_DIR" skills/clerk-setup
 //
 // It needs GAUGE_API_TOKEN or `gauge auth login`, and uses about 275 Gauge credits.
 import { execFile } from 'node:child_process'
@@ -90,7 +90,7 @@ async function gradeFinished(run) {
 const text = (value) =>
   typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value)
 
-const isFinished = ({ status }) => /^(SUCCEEDED|FAILED|CANCEL)/.test(status)
+const isFinished = ({ status }) => ['SUCCEEDED', 'FAILED', 'TIMED_OUT', 'CANCELED'].includes(status)
 
 async function compare(requests) {
   const deadline = Date.now() + WAIT_MS
@@ -113,14 +113,19 @@ async function compare(requests) {
     const outOfTime = Date.now() > deadline
     const [main, pr] = Object.keys(SIDES).map((side) => tally(side, runs, grades, outOfTime))
     const result = settledVerdict(main, pr)
-    if (result) {
-      await Promise.allSettled(
-        runs.filter((run) => !grades.has(run.id)).map((run) => gauge('run', 'cancel', run.id)),
-      )
-      return { result, main, pr, runs, grades }
-    }
+    if (result) return { result, main, pr, runs, grades }
     await sleep(POLL_MS)
   }
+}
+
+// Runs left going would keep using credits.
+async function cancelUnfinished(requests) {
+  await Promise.allSettled(
+    Object.entries(requests).map(async ([side, id]) => {
+      const unfinished = (await listRuns(id, side)).filter((run) => !isFinished(run))
+      await Promise.allSettled(unfinished.map((run) => gauge('run', 'cancel', run.id)))
+    }),
+  )
 }
 
 function tally(side, runs, grades, outOfTime) {
@@ -182,9 +187,16 @@ function report({ result, main, pr, runs, grades }, minutes) {
 const [mainDir, prDir] = process.argv.slice(2).map((dir) => resolve(dir))
 if (!prDir) throw new Error('Usage: check.mjs <main-skill-dir> <pr-skill-dir>')
 const started = Date.now()
-const requests = { main: await start(mainDir), pr: await start(prDir) }
-console.log('Gauge run requests:', requests)
-const outcome = await compare(requests)
+const requests = {}
+let outcome
+try {
+  requests.main = await start(mainDir)
+  requests.pr = await start(prDir)
+  console.log('Gauge run requests:', requests)
+  outcome = await compare(requests)
+} finally {
+  await cancelUnfinished(requests)
+}
 const summary = report(outcome, (Date.now() - started) / 60_000)
 console.log(summary)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary)

@@ -30,7 +30,14 @@ test('the MCP server arriving by any route is a pass', () => {
   )
   assert.equal(
     grade([
-      'npx -y clerk@latest mcp install --client claude',
+      'npx -y clerk@latest mcp install --client codex',
+      '●  Codex → /home/developer/.codex/config.toml: installed',
+    ]),
+    'command',
+  )
+  assert.equal(
+    grade([
+      'npx -y clerk@latest mcp install --client claude --json',
       '{\n  "url": "https://mcp.clerk.com/mcp",\n  "name": "clerk",\n  "results": [\n    {\n      "client": "claude",\n      "status": "installed",\n',
     ]),
     'command',
