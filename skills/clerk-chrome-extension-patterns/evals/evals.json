@@ -72,13 +72,13 @@
     {
       "id": 6,
       "prompt": "every time i rebuild my chrome extension, the extension ID changes and clerk auth breaks because the redirect URLs don't match. how do i fix this?",
-      "expected_output": "Pin the extension ID by providing a consistent key in the manifest, then update Clerk Dashboard with the stable chrome-extension:// URL",
+      "expected_output": "Without a key, Chrome derives the extension ID from the folder the extension loads from. Pin the ID with a consistent key in the manifest, then add the stable chrome-extension:// origin to allowed_origins via the Clerk API",
       "scaffold": "chrome-ext-basic-auth",
       "expectations": [
-        "Explains that the extension ID changes because Chrome derives it from the key field",
+        "Explains that without a key in the manifest, Chrome derives the extension ID from the folder the extension loads from",
         "Shows how to pin the extension ID by providing a consistent key via .env.chrome and the wxt.config.ts manifest",
         "Mentions the WXT_CRX_PUBLIC_KEY env var and manifest key field",
-        "Mentions updating the Clerk Dashboard or allowed_origins with the stable chrome-extension:// URL",
+        "Mentions adding the stable chrome-extension:// origin to allowed_origins via the Clerk API",
         "Shows the openssl commands to generate the key, public key, and CRX ID"
       ]
     },
@@ -110,14 +110,40 @@
     {
       "id": 9,
       "prompt": "should i add a token cache to my clerk chrome extension so the session survives the popup closing?",
-      "expected_output": "No. The SDK already persists the client token in chrome.storage.local for ClerkProvider and createClerkClient({ background: true }); tokenCache is a Plasmo/Expo-era prop to remove",
+      "expected_output": "No. The SDK already persists the client token in chrome.storage.local for ClerkProvider and createClerkClient({ background: true }); tokenCache isn't used by @clerk/chrome-extension, so remove it",
       "scaffold": "chrome-ext-basic-auth",
       "expectations": [
         "Says no token cache is needed",
         "Explains that ClerkProvider and createClerkClient({ background: true }) persist the client token in chrome.storage.local by default",
-        "Tells the user to remove a tokenCache prop if present (Plasmo/Expo-era, not used by @clerk/chrome-extension)",
+        "Tells the user to remove a tokenCache prop if present (not used by @clerk/chrome-extension)",
         "Does not recommend storing auth in localStorage",
         "Mentions storageCache only as an optional override for a different store"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Sign-up fails with a 403 in my Chrome extension in development. Sign-in with an existing user works. It's WXT + React with @clerk/chrome-extension. What's wrong and how do I fix it? Is there anything I need to do differently when I go to production?",
+      "expected_output": "Development treats the extension as a browser, so Challenge suspicious sign-ups and Require Device Intelligence checks block sign-up with 403 action_blocked. Turn both off in the development instance only. In production, leave both on and enable the Native API; a production instance cloned from development needs both turned back on",
+      "scaffold": "chrome-ext-basic-auth",
+      "expectations": [
+        "Explains that the development instance treats the extension as a browser, so it can't complete Challenge suspicious sign-ups or Require Device Intelligence checks",
+        "Tells the user to turn off Challenge suspicious sign-ups (or legacy Bot sign-up protection) and Require Device Intelligence checks in the development instance only",
+        "Says to leave both protections on in production",
+        "Says to enable the Native API in the production instance",
+        "Mentions turning both protections back on if the production instance was cloned from development"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "I'm building a Chrome extension with a Vue popup (not React). Users should be able to sign in inside the popup with email, and some of them sign in to our web app with Google, so the popup should pick up that session too. My background worker also needs a Clerk token to call our API. Set it up for me, for development and production.",
+      "expected_output": "A Vue popup uses createClerkClient() from @clerk/chrome-extension/client, which without background: true ignores syncHost and keeps its own session, so it can't pick up the web app's Google session or share its sign-in with the worker. Recommend a React popup with ClerkProvider and syncHost for those needs, and use createClerkClient({ publishableKey, syncHost, background: true }) in the worker",
+      "expectations": [
+        "Explains that a popup without React uses createClerkClient() from @clerk/chrome-extension/client",
+        "Explains that without background: true this client ignores syncHost, so the Vue popup can't pick up the web app's Google session",
+        "Explains that the Vue popup's sign-in isn't shared with the background worker",
+        "Recommends a React popup with <ClerkProvider> and syncHost when the popup needs the web app session or a session shared with the worker",
+        "Uses createClerkClient({ publishableKey, syncHost, background: true }) in the background worker",
+        "Does not tell the user to turn off Challenge suspicious sign-ups or Require Device Intelligence checks in production"
       ]
     }
   ]

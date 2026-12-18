@@ -6,7 +6,7 @@ Use `createClerkClient()` when:
 
 - Your extension doesn't use React
 - You need Clerk in a background service worker
-- You need Clerk in a content script context (via message passing from background)
+- A content script needs auth state. It can't use Clerk itself, so it asks the background worker through message passing
 - You want to keep sessions fresh without a visible popup
 
 Import from `@clerk/chrome-extension/client`, NOT from `@clerk/chrome-extension`.
@@ -107,7 +107,6 @@ clerk
     afterSignOutUrl: POPUP_URL,
     signInForceRedirectUrl: POPUP_URL,
     signUpForceRedirectUrl: POPUP_URL,
-    allowedRedirectProtocols: ['chrome-extension:'],
   })
   .then(() => {
     clerk.addListener(render)
@@ -115,7 +114,7 @@ clerk
   })
 ```
 
-`allowedRedirectProtocols: ['chrome-extension:']` is required to allow redirects to `chrome-extension://` URLs.
+Without `background: true`, `createClerkClient()` returns a plain Clerk client with its own session. It ignores `syncHost`, doesn't share its sign-in with the background worker, and doesn't use the Native API in production. See "Popups Without React" in `other-setups.md`.
 
 ## createClerkClient() Options
 
@@ -123,7 +122,7 @@ clerk
 | --- | --- | --- |
 | `publishableKey` | `string` | Required. Your Clerk publishable key. |
 | `background` | `boolean` | Set `true` in service workers to keep sessions fresh. |
-| `syncHost` | `string` | The Frontend API host to sync auth from. Pass it in the background worker whenever the extension uses syncHost, with or without a popup. `undefined` turns sync off. |
+| `syncHost` | `string` | The host to sync auth from: `http://localhost` in development, your Frontend API URL in production. Pass it in the background worker whenever the extension uses syncHost, with or without a popup. `undefined` turns sync off. Ignored without `background: true`. |
 
 ## Making Authenticated API Calls from Background
 

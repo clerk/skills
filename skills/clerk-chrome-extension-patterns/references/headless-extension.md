@@ -138,6 +138,8 @@ curl -X PATCH https://api.clerk.com/v1/instance \
   -d '{"allowed_origins": ["chrome-extension://YOUR_EXTENSION_ID"]}'
 ```
 
+This replaces the whole list, so include any origins you've already added.
+
 ## Key Difference from Popup + syncHost
 
 In a popup extension with `syncHost`, the user can also sign in directly via the popup (email/password, OTP). In a headless extension, there is no UI at all -- the user MUST sign in via the web app. The extension only reads auth state.
@@ -156,5 +158,5 @@ If `user` is null despite being signed in on the web app, check:
 
 1. `host_permissions` includes the sync host domain
 2. The extension ID is in Clerk's allowed origins
-3. The `syncHost` value matches the Clerk Frontend API URL (not the web app's main domain)
+3. The `syncHost` value is `http://localhost` in development and your Frontend API URL in production. It's only on the web app's own domain if you [proxy the Frontend API](https://clerk.com/docs/guides/dashboard/dns-domains/proxy-fapi)
 4. In development, the web app has loaded at least once in the same browser. Until it loads, the `__clerk_db_jwt` cookie doesn't exist, and the extension fails with "Unable to authenticate this browser for your development instance". See the troubleshooting section in `sync-host.md`.

@@ -6,6 +6,7 @@ export default defineConfig({
   manifest: () => ({
     key: import.meta.env.WXT_CRX_PUBLIC_KEY,
     permissions: ['cookies', 'storage'],
+    // Remove http://localhost/* before a production build
     host_permissions: ['http://localhost/*', `${import.meta.env.WXT_CLERK_FRONTEND_API}/*`],
   }),
   // Stops `wxt build` / `wxt zip` without env vars. Not in `manifest`: `wxt prepare` runs it in production mode on install.

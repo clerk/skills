@@ -3,7 +3,7 @@ name: clerk-chrome-extension-patterns
 description: 'Chrome Extension auth with @clerk/chrome-extension -- popup/sidepanel setup, syncHost for OAuth/SAML via web app, createClerkClient for service workers and headless extensions, stable CRX ID. Covers WXT + React, plus plain TypeScript, Plasmo, plain Vite, and Vue/Svelte/Solid popups. Triggers on: Chrome extension auth, WXT clerk, Plasmo clerk, Plasmo clerk migration, vanilla JS or plain TypeScript extension, esbuild extension, Vite extension, Vue/Svelte/Solid extension, popup sign-in, syncHost, background service worker token, createClerkClient, headless extension.'
 license: MIT
 allowed-tools: WebFetch
-compatibility: Requires WXT_CLERK_PUBLISHABLE_KEY and WXT_CLERK_FRONTEND_API (WXT exposes only WXT_- or VITE_-prefixed env vars to extension code).
+compatibility: For WXT, requires WXT_CLERK_PUBLISHABLE_KEY and WXT_CLERK_FRONTEND_API (WXT exposes only WXT_- or VITE_-prefixed env vars to extension code).
 metadata:
   author: clerk
   version: 3.0.0
@@ -22,11 +22,11 @@ metadata:
 1. OAuth (Google, GitHub, etc.) and SAML are NOT supported in popups or side panels -- use `syncHost` to delegate auth to your web app
 2. Email links (magic links) don't work in popups -- the popup closes when the user clicks outside, resetting sign-in state
 3. Side panels don't auto-refresh auth state -- users must close and reopen the side panel after signing in via the web app
-4. Service workers and content scripts have NO access to Clerk React hooks -- use `createClerkClient()` or message passing
+4. Service workers have NO access to Clerk React hooks -- use `createClerkClient({ background: true })`. Content scripts use message passing to the background worker (rule 7)
 5. Extension URLs use `chrome-extension://` not `http://` -- build redirect URLs with `browser.runtime.getURL('/popup.html')`
-6. Without a stable CRX ID, every rebuild breaks auth -- configure `key` in the manifest BEFORE deploying
+6. Without a `key` in the manifest, the CRX ID comes from the extension's folder and changes when you move it or switch computers -- pin it with `key` before adding the ID to allowed origins (see Stable CRX ID)
 7. Content scripts cannot use Clerk directly due to origin restrictions -- Clerk enforces strict allowed origins
-8. In DEVELOPMENT instances, turn OFF **Challenge suspicious sign-ups** and **Require Device Intelligence checks** -- development treats the extension as a browser, the challenge's CAPTCHA is remote code the SDK leaves out, and the extension can't run Device Intelligence checks, so sign-up returns 403 `action_blocked`. Leave both ON in production: production extension requests use the Native API, which neither protection checks. A production instance cloned from development copies these settings, so turn both back on after cloning. The Native API is public, so attackers can also use it to bypass challenge-based protections -- see [Native API considerations](https://clerk.com/docs/guides/protect/getting-started#native-api-considerations)
+8. In DEVELOPMENT instances, turn OFF **Challenge suspicious sign-ups** and **Require Device Intelligence checks**. Development treats the extension as a browser, and it can't complete either check, so sign-up returns 403 `action_blocked`. Leave both ON in production, where `<ClerkProvider>` and `createClerkClient({ background: true })` use the Native API and neither protection applies. If you cloned production from development, turn both back on and enable the Native API. The Native API is public, so attackers can use it to bypass challenge-based protections -- see [Native API considerations](https://clerk.com/docs/guides/protect/getting-started#native-api-considerations)
 9. WXT imports background, content, and unlisted scripts in Node.js at build time -- all runtime code (listeners, env checks, DOM access) goes inside `defineBackground()` / `defineContentScript({ main })` / `defineUnlistedScript()`
 10. Use the function form `manifest: () => ({ ... })` in `wxt.config.ts` whenever the manifest reads `import.meta.env` -- WXT loads `.env` files after evaluating the config
 
@@ -61,8 +61,9 @@ rm entrypoints/content.ts entrypoints/popup/App.css assets/react.svg public/wxt.
 - `wxt init .` requires an empty directory.
 - Delete `entrypoints/content.ts`: the template's content script runs on `*://*.google.com/*` and adds a permission warning.
 - pnpm 11 stops the install with `ERR_PNPM_IGNORED_BUILDS` for `browser-tabs-lock` and `core-js`. Neither needs its build script: `pnpm approve-builds '!browser-tabs-lock' '!core-js'`.
+- Use `@clerk/chrome-extension` 3.1.105 or later. Earlier releases fetch Protect scripts remotely, which the Chrome Web Store rejects.
 
-Enable **Native API** in Clerk Dashboard under Native applications. Required for all extension integrations.
+Enable **Native API** in Clerk Dashboard under Native applications, in both your development and production instances. Required for all extension integrations. Production starts with it off, and requests fail with `native_api_disabled` until you enable it.
 
 In the development instance, turn off **Challenge suspicious sign-ups** (or legacy **Bot sign-up protection**) and **Require Device Intelligence checks** on the Dashboard's **Protections** page. Leave them on in production (see rule 8).
 
@@ -147,12 +148,15 @@ export default defineConfig({
 - Give the popup room for Clerk's modal (e.g., `body { width: 800px; height: 600px; }` in `entrypoints/popup/style.css`).
 - The popup's `<title>` in `entrypoints/popup/index.html` becomes the toolbar tooltip (`action.default_title`).
 - WXT auto-imports `browser`, `defineBackground`, and `defineContentScript`. In Chrome, `browser` is the `chrome` object.
+- Before you build for production, remove `http://localhost/*` from `host_permissions`.
+- Before the first upload, set `version` in `package.json` to a release version such as `1.0.0`. Chrome doesn't allow an all-zero version like the template's `0.0.0`.
+- Set the manifest's `name` and `description`, or WXT uses the template's placeholders (`wxt-react-starter`, `manifest.json description`).
 
 ## Not Using WXT + React?
 
-The SDK works with any bundler. Every CRITICAL RULE above still applies. Only the env var names, the manifest location, and (without React) the entry point change:
+The SDK works with any bundler. CRITICAL RULES 1-8 above still apply. Rules 9 and 10 are specific to WXT. The env var names, the manifest location, and (without React) the entry point change:
 
-- **No React** (plain TypeScript, Vue, Svelte, Solid): use `createClerkClient()` from `@clerk/chrome-extension/client` and mount components with `clerk.mountSignIn(el)` / `clerk.openSignIn()`. `<ClerkProvider>` needs React.
+- **No React** (plain TypeScript, Vue, Svelte, Solid): use `createClerkClient()` from `@clerk/chrome-extension/client`, then mount components with `clerk.mountSignIn(el)` or open the modal with `clerk.openSignIn()`. `<ClerkProvider>` needs React. This popup client has its own session: it ignores `syncHost`, the background worker doesn't see its sign-in, and in production it doesn't use the Native API. For `syncHost` or a session shared with the worker, use a React popup.
 - **Plasmo, plain Vite, esbuild**: same SDK, different env prefixes and manifest files.
 
 Full guide, with a per-tool table and links to the docs and example repos: `references/other-setups.md`
@@ -201,6 +205,8 @@ const SYNC_HOST = import.meta.env.WXT_CLERK_SYNC_HOST
 
 `signInUrl` and `signUpUrl` keep the "Sign in" / "Sign up" footer links inside the popup's routes instead of the Account Portal.
 
+Keep the Quick Start's `appearance` prop on `<ClerkProvider>` so the popup hides the social buttons; users finish OAuth on the web app.
+
 Pass `syncHost` to `createClerkClient({ background: true })` in the background worker too. Without it, the worker only reads the token the popup stored, so a web app sign-in doesn't reach it until the popup opens.
 
 **Step 3 -- Configure `host_permissions` in `wxt.config.ts`:**
@@ -227,7 +233,7 @@ curl -X PATCH https://api.clerk.com/v1/instance \
   -d '{"allowed_origins": ["chrome-extension://YOUR_EXTENSION_ID"]}'
 ```
 
-Keep the Quick Start's `appearance` prop on `<ClerkProvider>` so the popup hides the social buttons; users finish OAuth on the web app.
+This replaces the whole list, so include any origins you've already added.
 
 **In development, open the web app before signing in to the extension.** The extension uses the dev browser cookie Clerk sets on `localhost` when the web app loads. See the "Unable to authenticate this browser" row in Common Pitfalls.
 
@@ -269,28 +275,7 @@ export default defineBackground(() => {
 
 The `background: true` flag keeps sessions fresh even when popup/sidepanel is closed. Without it, tokens expire after 60 seconds.
 
-**Popup with vanilla JS, no framework** (`src/popup.ts`, bundled with esbuild as in the [JavaScript quickstart](https://clerk.com/docs/getting-started/quickstart/chrome-extension-js)). In a WXT project, use `import.meta.env.WXT_CLERK_PUBLISHABLE_KEY` and `browser.runtime.getURL('/popup.html')` instead:
-
-```typescript
-import { createClerkClient } from '@clerk/chrome-extension/client'
-
-const EXTENSION_URL = chrome.runtime.getURL('.')
-const POPUP_URL = `${EXTENSION_URL}popup.html`
-
-const clerk = createClerkClient({ publishableKey })
-
-clerk
-  .load({
-    afterSignOutUrl: POPUP_URL,
-    signInForceRedirectUrl: POPUP_URL,
-    signUpForceRedirectUrl: POPUP_URL,
-    allowedRedirectProtocols: ['chrome-extension:'],
-  })
-  .then(() => {
-    clerk.addListener(render)
-    render()
-  })
-```
+**Popup with vanilla JS, no framework**: the full guide has an example that matches the [JavaScript quickstart](https://clerk.com/docs/getting-started/quickstart/chrome-extension-js). This client has its own session (see **No React** above).
 
 Full guide: `references/create-clerk-client.md`
 
@@ -345,9 +330,9 @@ Full guide: `references/content-scripts.md`
 
 ## Stable CRX ID
 
-Without a pinned key, Chrome derives the CRX ID from a random key at build time. This rotates every rebuild, breaking allowed origins.
+Without a `key` in the manifest, Chrome derives the CRX ID from the folder the extension loads from. The ID changes if you move the folder or use another computer, which breaks allowed origins.
 
-Generate a key with `openssl` (on Windows, use Git Bash):
+Generate a key with `openssl` for development (on Windows, use Git Bash):
 
 ```bash
 # Private key -- store securely, add *.pem to .gitignore
@@ -360,7 +345,7 @@ openssl rsa -in key.pem -pubout -outform DER | openssl base64 -A
 openssl rsa -in key.pem -pubout -outform DER | shasum -a 256 | head -c32 | tr 0-9a-f a-p
 ```
 
-For an extension already in the Chrome Web Store, use its public key from Developer Dashboard > Package > **View public key** (one line, without the BEGIN/END markers).
+For the Chrome Web Store, use the store's key instead. [Chrome's documented order](https://developer.chrome.com/docs/extensions/reference/manifest/key): run `npm run zip` without `WXT_CRX_PUBLIC_KEY` in `.env.chrome`, upload the zip with **Add new item** in the Chrome Developer Dashboard (don't submit it), copy the key from **Package** > **View public key** into `.env.chrome` (one line, no BEGIN/END markers), then add the store's item ID to `allowed_origins`. For an item already in the store, skip the upload.
 
 **`.env.chrome`** (WXT loads it for every Chrome build, dev and production):
 
@@ -378,7 +363,7 @@ manifest: () => ({
 }),
 ```
 
-Add `chrome-extension://YOUR_STABLE_CRX_ID` to Clerk Dashboard > Allowed Origins.
+Add `chrome-extension://YOUR_STABLE_CRX_ID` to the instance's allowed origins with the API call in syncHost Step 4.
 
 ## Session Persistence
 
@@ -409,16 +394,18 @@ Don't store auth in `localStorage`. The background service worker can't read it.
 | OAuth button not working | OAuth not supported in popup | Use `syncHost` to delegate to web app |
 | Auth state stale after web app sign-in | `syncHost` not configured | Add `syncHost` prop + `host_permissions` |
 | Side panel shows signed-out after web sign-in | Known limitation | User must close and reopen the side panel |
+| Sign-in, sign-up, or profile page opens blank in a routed popup | A leftover step in the URL hash, which a memory router doesn't clear | Clear it in each route's `loader` -- see `references/sync-host.md` |
 | "Unable to authenticate this browser for your development instance" (syncHost, dev) | The `__clerk_db_jwt` cookie on `localhost` doesn't exist until the web app loads, and any Clerk app on any `localhost` port can overwrite it | Open the web app (e.g., `http://localhost:5173`) in the same browser and retry. If it persists, delete the `__clerk*`/`__client*` cookies for `http://localhost` in DevTools, reload the web app, retry |
 | Background can't get token after 60s | Session expired, no background refresh | Use `createClerkClient({ background: true })` |
 | Content script can't access Clerk | Isolated world + origin restrictions | Use message passing to background service worker |
-| Auth breaks after rebuild | CRX ID rotated | Configure stable key via `.env.chrome` + `key` in `wxt.config.ts` |
+| Auth breaks after moving the extension folder or switching computers | No `key`, so the CRX ID changed | Configure stable key via `.env.chrome` + `key` in `wxt.config.ts` |
 | `import.meta.env.WXT_…` is undefined | Missing `WXT_` prefix, or wrong file (`.env.development` for dev, `.env.production` for build/zip) | Rename or move the variable; restart `npm run dev` |
 | `host_permissions` contains `undefined/*` | Built without `.env.production`, or `manifest` uses the object form | Add production env vars; use `manifest: () => ({ ... })` |
 | Build fails with a `browser`/`window`/`document` error | Runtime code outside `defineBackground()` / `defineContentScript({ main })` | Move it inside |
 | `wxt init` says "directory is not empty" | `wxt init .` needs an empty directory | Run it in a new, empty directory |
 | Extension asks for access to Google sites | Template `entrypoints/content.ts` still present | Delete it |
 | Sign-up returns 403 `action_blocked` in development | Development treats the extension as a browser, and it can't show the CAPTCHA or run Device Intelligence checks | Turn off **Challenge suspicious sign-ups** / **Bot sign-up protection** and **Require Device Intelligence checks** on the development instance's Protections page. Leave them on in production |
+| `native_api_disabled` errors (often in production) | Native API is off for that instance | Enable it under **Native applications** |
 
 ## Plan Requirements
 

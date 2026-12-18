@@ -35,7 +35,7 @@ WXT_CLERK_FRONTEND_API=https://clerk.your-domain.com
 WXT_CLERK_SYNC_HOST=https://clerk.your-domain.com
 ```
 
-The production value of `WXT_CLERK_SYNC_HOST` is the domain your Clerk Frontend API runs on (e.g., `https://clerk.your-domain.com`), not your app's main domain.
+The production value of `WXT_CLERK_SYNC_HOST` is your Frontend API URL (e.g., `https://clerk.your-domain.com`). It's only on your app's own domain if you [proxy the Frontend API](https://clerk.com/docs/guides/dashboard/dns-domains/proxy-fapi).
 
 ## Step 2 -- ClerkProvider with syncHost
 
@@ -115,7 +115,7 @@ curl -X PATCH https://api.clerk.com/v1/instance \
   -d '{"allowed_origins": ["chrome-extension://YOUR_EXTENSION_ID"]}'
 ```
 
-Replace `YOUR_SECRET_KEY` with your Clerk Secret Key (`sk_test_...` or `sk_live_...`) and `YOUR_EXTENSION_ID` with your stable CRX ID.
+Replace `YOUR_SECRET_KEY` with your Clerk Secret Key (`sk_test_...` or `sk_live_...`) and `YOUR_EXTENSION_ID` with your stable CRX ID. This replaces the whole list, so include any origins you've already added.
 
 If your extension ID changes (unstable key), you must re-run this command. Configure a stable CRX ID to avoid repeating this step.
 
@@ -154,6 +154,51 @@ function SignUpPage() {
 ```
 
 This way the popup shows only the methods it supports (email/password, OTP) while the web app exposes all methods including OAuth.
+
+## Blank Sign-In, Sign-Up, or Profile Page
+
+In a routed popup, Clerk's `<SignIn />`, `<SignUp />`, and `<UserProfile />` store their current step in the URL hash, and `createMemoryRouter` doesn't clear it. After a user starts a sign-in, the sign-up page opens blank, and the reverse. `<UserProfile />` can also open blank right after an email code sign-in.
+
+Clear the hash in a `loader` on those routes. Set `shouldRevalidate: () => false` so selecting the link for the open page doesn't restart the flow:
+
+```tsx
+import { createMemoryRouter } from 'react-router'
+
+// Clear the step that Clerk's components store in the URL hash
+const clearClerkStep = () => {
+  window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  return null
+}
+
+const router = createMemoryRouter([
+  {
+    element: <RootLayout />,
+    children: [
+      { path: '/', element: <Home /> },
+      {
+        path: '/sign-in',
+        element: <SignInPage />,
+        loader: clearClerkStep,
+        shouldRevalidate: () => false,
+      },
+      {
+        path: '/sign-up',
+        element: <SignUpPage />,
+        loader: clearClerkStep,
+        shouldRevalidate: () => false,
+      },
+      {
+        path: '/settings',
+        element: <Settings />,
+        loader: clearClerkStep,
+        shouldRevalidate: () => false,
+      },
+    ],
+  },
+])
+```
+
+See [Add React Router](https://clerk.com/docs/guides/development/add-react-router) for the full popup router.
 
 ## Side Panel Limitation
 

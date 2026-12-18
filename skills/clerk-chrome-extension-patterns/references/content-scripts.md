@@ -120,7 +120,7 @@ export default defineConfig({
 })
 ```
 
-A content script's `matches` already grants it access to those pages. Add `host_permissions` only for hosts the extension calls from other contexts (for example, your sync host and Frontend API URL).
+A content script's `matches` already grants it access to those pages. Add `host_permissions` only for hosts the extension calls from other contexts (for example, your sync host and Frontend API URL). Remove `http://localhost/*` before a production build.
 
 ## Why Clerk Can't Be Used Directly in Content Scripts
 
