@@ -122,7 +122,8 @@ async function compare(requests) {
 async function cancelUnfinished(requests) {
   await Promise.allSettled(
     Object.entries(requests).map(async ([side, id]) => {
-      const unfinished = (await listRuns(id, side)).filter((run) => !isFinished(run))
+      const runs = await listRuns(id, side).catch(() => listRuns(id, side))
+      const unfinished = runs.filter((run) => !isFinished(run))
       await Promise.allSettled(unfinished.map((run) => gauge('run', 'cancel', run.id)))
     }),
   )
