@@ -50,7 +50,15 @@ The `Setup check` workflow tests PRs that change `skills/clerk-setup/`, except i
 - `Setup report is in` passes once the report is in, whatever the result. It fails if Gauge couldn't produce one, so re-run it.
 - `Agents still install Clerk MCP` fails if the PR's agents leave out the Clerk MCP server significantly more often, or if too few runs could be graded. It doesn't block merging. To try again, choose **Re-run all jobs**.
 
-To run it before pushing, sign in to Gauge with `npx @withgauge/cli auth login`. Then compare your changes with a copy of the skill from `main`:
+Before spending Gauge credits, run the local evals in `evals/clerk-setup/`. They give Claude Code or Codex a temporary app, a stand-in Clerk MCP server, and a simulated user, then grade what the agent did:
+
+```bash
+node evals/clerk-setup/run.mjs --agent codex --case signed-in-next
+```
+
+Leave out `--case` to run every case. The cases are in `cases.mjs`, and the options and one-time sign-in steps are at the top of `run.mjs`.
+
+To run the Gauge check before pushing, sign in to Gauge with `npx @withgauge/cli auth login`. Then compare your changes with a copy of the skill from `main`:
 
 ```bash
 MAIN_SKILL_DIR="$(mktemp -d)"

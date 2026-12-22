@@ -164,9 +164,10 @@ to your app. The [`clerk-setup`](skills/clerk-setup/SKILL.md) skill sets up
 Clerk in an existing project, scaffolds a new app in an empty directory, and can
 link an existing Clerk application instead of creating a new one.
 
-For a new project on a supported framework, `clerk init` can start without a
-Clerk account or browser login. See [Accountless development keys](skills/clerk-setup/SKILL.md#step-1c-accountless-development-keys)
-for how temporary keys and later account claiming work.
+It connects the Clerk MCP server first, so your agent can create the application
+and its keys for you. If you don't want to sign in yet, it can start some
+frameworks on temporary keys that you claim later. See
+[Get the keys](skills/clerk-setup/SKILL.md#step-2-get-the-keys).
 
 ### 2. Example Requests
 
