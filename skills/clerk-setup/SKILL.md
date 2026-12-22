@@ -31,7 +31,9 @@ Look first, without changing anything:
 
 ## Connect Clerk
 
-If `list_applications` is missing or asks for sign-in, stop before you change any files. In two or three sentences, ask the user whether to connect Clerk. Tell them that:
+If `list_applications` is missing or asks for sign-in, stop before you change any files. If this agent already has the Clerk plugin or MCP server, don't install it again. Tell the user how to sign in to it.
+
+Otherwise, in two or three sentences, ask the user whether to connect Clerk. Tell them that:
 
 - it lets you create their Clerk application and keys for them
 - they can create a Clerk account on the sign-in page if they don't have one
@@ -65,7 +67,7 @@ Follow the [migration guide](https://clerk.com/docs/guides/development/migrating
 
 ## Existing Clerk projects
 
-Keep the project's application, keys, and SDK major version. Don't run `init` or call `create_application`.
+Keep the project's application, keys, and SDK major version. Don't run `init` or call `create_application`. Before you use the Clerk MCP server on the project's application, find it in `list_applications` by its publishable key. If it isn't there, it belongs to another account or workspace, so ask the user to connect that one instead of changing a different application.
 
 - **It works:** Tell the user Clerk is already set up, and ask what they'd like to change.
 - **Code is missing:** Add only the missing pieces, from the quickstart in Step 1a. Older projects use `<SignedIn>` and `<SignedOut>` instead of `<Show>`, and `@clerk/clerk-react` or `@clerk/clerk-expo`. The [clerk skill](https://clerk.com/.well-known/skills/clerk/SKILL.md) has the version table.
@@ -73,7 +75,7 @@ Keep the project's application, keys, and SDK major version. Don't run `init` or
 
 ## Step 1a: Existing app
 
-Follow the quickstart for the project's framework, starting from the SDK install. Skip its steps for creating an app and getting keys, because Step 2 covers keys. Fit the code into the app's own layout and style.
+Follow the quickstart for the project's framework, starting from the SDK install. Skip its steps for creating an app and getting keys, because Step 2 covers keys. Where it sends the user to the Clerk Dashboard, use the matching Clerk MCP tool if there is one, such as `enable_native_api` or `create_ios_application`. Fit the code into the app's own layout and style.
 
 - [Next.js](https://clerk.com/docs/nextjs/getting-started/quickstart.md?manual=1)
 - [React](https://clerk.com/docs/react/getting-started/quickstart.md?manual=1)
@@ -101,7 +103,7 @@ Ask which framework to use, suggesting Next.js, unless the user already said. Cr
 
 ## Step 2: Get the keys
 
-Put keys in the environment file the quickstart names, and make sure Git ignores that file.
+Put keys where the quickstart puts them. If that's an environment file, make sure Git ignores it.
 
 ### A new application
 
@@ -111,7 +113,19 @@ If `list_applications` returned applications, show their names and ask whether t
 2. Call `create_application` once. Name it after the project, and pass the public key as `recipient_public_key` (SPKI DER, base64).
 3. In one Node.js script, decrypt `encrypted_secret_key` (unpadded base64url, RSA-OAEP with SHA-256), write it and the development `publishable_key` to the environment file, and delete the private key. Print only the names of the variables you wrote.
 
-Skip the secret key if the quickstart doesn't use one, as in React, Vue, and Expo.
+Skip the secret key if the quickstart doesn't use one, as in React, Vue, Expo, iOS, and Android.
+
+### Temporary keys
+
+Without an account, the CLI can create an application that the user claims later. This works for Next.js, React Router, TanStack Start, Astro, and Nuxt:
+
+```bash
+npx -y clerk@latest init
+```
+
+In an empty directory, `npx -y clerk@latest init --framework <framework> --pm <package-manager>` also creates the app, in a new subdirectory. Add `--no-skills` if the user doesn't want Clerk's agent skills. `init` adds Clerk's code too, so run it before Step 1a, then compare its work with the quickstart and add what's missing.
+
+Other frameworks need keys from an account. Explain that, and offer to connect Clerk again.
 
 ### An application they already have
 
@@ -122,18 +136,6 @@ npx -y clerk@latest auth login
 npx -y clerk@latest link --app <application_id>
 npx -y clerk@latest env pull
 ```
-
-### Temporary keys
-
-Without an account, the CLI can create an application that the user claims later. This works for Next.js, React Router, TanStack Start, Astro, and Nuxt:
-
-```bash
-npx -y clerk@latest init --no-skills
-```
-
-In an empty directory, `npx -y clerk@latest init --framework <framework> --pm <package-manager> --no-skills` also creates the app, in a new subdirectory. Leave out `--no-skills` if the user wants Clerk's skills. `init` adds Clerk's code too, so run it before Step 1a, then compare its work with the quickstart and add what's missing.
-
-Other frameworks need keys from an account. Explain that, and offer to connect Clerk again.
 
 ## Step 3: Run it
 

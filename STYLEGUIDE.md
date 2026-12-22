@@ -11,17 +11,21 @@ The prompt invariant check handles rules with objective answers. It parses the c
 - A required `clerk auth login` command before the first `clerk init` command.
 - Missing or invalid framework quickstart `.md` links.
 - Relative links, which resolve to the wrong place when Docs, Dashboard, or evals reuse the prompt.
-- A missing conditional plugin step, the wrong noninteractive plugin fallback, or missing consent wording for every detected coding agent.
+- A "Connect Clerk" section that's missing, comes after `clerk init`, doesn't wait for the user's answer, or uses a different plugin command.
 
 The check covers command forms as written in `clerk-setup/SKILL.md`, not arbitrary shell syntax. When adding a new command form to the prompt, confirm the checker recognizes it and add a focused test if needed.
 
-Reviewers are responsible for the meaning of the instructions. In particular, confirm that sign-in is genuinely optional before initialization and that accountless setup claims are limited to supported frameworks. Don't add regex checks that try to infer these meanings from ordinary English.
+Reviewers are responsible for the meaning of the instructions. In particular, confirm that the user can decline to sign in and that accountless setup claims are limited to supported frameworks. Don't add regex checks that try to infer these meanings from ordinary English.
+
+## Use the Clerk MCP server first
+
+Offer to connect the Clerk MCP server before you use the Clerk CLI for account work, such as creating an application. Use the CLI for what the MCP server can't do yet, and say what that is, so the fallback is easy to remove later.
 
 ## Keep sign-in optional before initialization
 
-Default to `clerk init` before `clerk auth login`. A user doesn't need a Clerk account to initialize a supported framework, and sign-in before initialization is only needed when the user asks to link an existing Clerk application.
+A user doesn't need a Clerk account to start on a supported framework. Always offer a path without sign-in, and default to `clerk init` before `clerk auth login` on it.
 
-If a prompt offers `clerk auth login` before its first `clerk init` command, put the login command in a section whose heading contains `(optional)`. The heading — not nearby body text — communicates that the step is optional. Explain why a user might choose that path, and don't run it without their approval.
+The CLI has its own sign-in, separate from the MCP server's, and it's only needed for an existing Clerk application. If a prompt offers `clerk auth login` before its first `clerk init` command, put the login command in a section whose heading contains `(optional)`. The heading, not nearby body text, communicates that the step is optional. Explain why a user might choose that path, and don't run it without their approval.
 
 > ❌
 

@@ -15,8 +15,14 @@ import {
 
 export const PROMPT_PATH = "skills/clerk-setup/SKILL.md";
 const pluginInstallCommand = "npx -y plugins add clerk/skills --yes";
-const installedPluginCondition =
-  "If the Clerk plugin is installed in this agent, skip installation.";
+const connectHeading = "Connect Clerk";
+// Wording the connect step can't lose, and what losing it would mean.
+const connectWording = {
+  "https://mcp.clerk.com/mcp": "connect the Clerk MCP server",
+  "wait for their answer": "wait for the user's answer before connecting Clerk",
+  "don't install it again": "skip installation when Clerk is already in this agent",
+  "every coding agent on this computer": "tell the user the plugin installs in every coding agent on this computer",
+};
 
 const frameworkQuickstartUrl =
   /https:\/\/clerk\.com\/docs\/[^\s`|)>]+\/getting-started\/quickstart[^\s`|)>]*/g;
@@ -283,34 +289,23 @@ function sectionContent(content, heading) {
   return nextHeading === -1 ? afterHeading : afterHeading.slice(0, nextHeading);
 }
 
-export function checkPromptInvariants({ content, filePath, manifest, requirePluginStep = false }) {
+export function checkPromptInvariants({ content, filePath, manifest, requireConnectStep = false }) {
   const errors = [];
   const report = (message, line) => errors.push({ filePath, line, message });
   const { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks } =
     markdownDetails(content);
 
-  if (requirePluginStep) {
-    const checklist = (sectionContent(content, "Before you start").split("```")[1] ?? "").replace(/\s+/g, " ");
-    const installSection = sectionContent(content, "Install the Clerk plugin").replace(/\s+/g, " ");
-    if (!checklist.includes("for the coding agents on this machine")) {
-      report("tell the user the plugin installs for the coding agents on this machine");
-    }
-    if (!checklist.includes("Shall I proceed?")) {
-      report("ask the user for consent in the setup checklist");
-    }
-    if (!installSection.includes(installedPluginCondition)) {
-      report("skip plugin installation when the plugin is installed in this agent");
+  if (requireConnectStep) {
+    const connect = sectionContent(content, connectHeading).replace(/\s+/g, " ");
+    for (const [wording, message] of Object.entries(connectWording)) {
+      if (!connect.includes(wording)) report(message);
     }
     if (pluginInstalls.length !== 1) {
       report("include exactly one Clerk plugin install command in the setup skill");
     }
-    for (const { command, headings, line, type } of pluginInstalls) {
-      if (
-        command !== pluginInstallCommand ||
-        type !== "code" ||
-        headings.at(-1) !== "Install the Clerk plugin"
-      ) {
-        report(`use \`${pluginInstallCommand}\` in the plugin install section`, line);
+    for (const { command, headings, line } of pluginInstalls) {
+      if (command !== pluginInstallCommand || headings.at(-1) !== connectHeading) {
+        report(`use \`${pluginInstallCommand}\` in the "${connectHeading}" section`, line);
       }
     }
   }
@@ -335,11 +330,11 @@ export function checkPromptInvariants({ content, filePath, manifest, requirePlug
       type === "code" && runner && name === "clerk@latest" && args[0] === "init",
   );
   if (
-    requirePluginStep &&
+    requireConnectStep &&
     firstInitIndex !== -1 &&
     pluginInstalls[0]?.line >= commands[firstInitIndex].line
   ) {
-    report("install the Clerk plugin before initializing Clerk", pluginInstalls[0].line);
+    report("offer to connect Clerk before initializing with the CLI", pluginInstalls[0].line);
   }
   if (firstInitIndex === -1) {
     report("include Clerk initialization in setup guidance");
@@ -419,7 +414,7 @@ export async function run({ cwd }) {
     content,
     filePath: PROMPT_PATH,
     manifest,
-    requirePluginStep: true,
+    requireConnectStep: true,
   });
 
   for (const { filePath, line, message } of errors) {
