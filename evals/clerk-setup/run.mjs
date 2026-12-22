@@ -46,6 +46,7 @@ const NO_BROWSER =
 (deny process-exec (regex #"/(Google Chrome[^/]*|Chromium|Firefox|Safari)\\.app/Contents/MacOS/"))`,
       ]
     : []
+const KEYS = join(PROFILES, 'temporary-keys.json') // Fill it with save-temporary-keys.mjs.
 const MAX_TURNS = 7
 const TURN_MS = 15 * 60_000
 const IGNORED = new Set(['node_modules', '.next', '.git', 'dist', '.vite', '.clerk'])
@@ -152,7 +153,10 @@ const AGENTS = {
       return { CODEX_HOME: codexHome }
     },
     command({ prompt, session, mcpUrl }) {
-      const config = mcpUrl ? ['-c', `mcp_servers.clerk.url="${mcpUrl}"`] : []
+      // Agents can otherwise use every app connected to the ChatGPT account, such as GitHub and scheduled tasks. They
+      // keep only plugin management, which shows Clerk's card.
+      const apps = ['-c', 'apps._default.enabled=false', '-c', 'apps.connector_openai_plugin_management.enabled=true']
+      const config = [...apps, ...(mcpUrl ? ['-c', `mcp_servers.clerk.url="${mcpUrl}"`] : [])]
       const model = options.model ? ['-m', options.model] : []
       const flags = ['--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', ...model, ...config]
       return ['codex', session ? ['exec', 'resume', ...flags, session, prompt] : ['exec', ...flags, prompt]]
@@ -256,9 +260,11 @@ async function runCase(kase, index, skill) {
     CLERK_ACCOUNTLESS_SOURCE: 'clerk-eval', // lets Clerk find and clean up apps made without an account
     ...agent.prepare({ root, home }),
   }
-  const existing = await Promise.all((kase.applications ?? []).map(async (name) => ({ name, keys: await temporaryKeys() })))
+  // Clerk limits how fast one computer can create temporary applications, so runs share a saved few.
+  const keyPool = JSON.parse(readIfPresent(KEYS) || '[]').sort(() => Math.random() - 0.5)
+  const existing = await Promise.all((kase.applications ?? []).map(async (name) => ({ name, keys: keyPool.shift() ?? (await temporaryKeys()) })))
   const applications = existing.map(({ name, keys }) => newApplication(name, keys))
-  const mcp = await startFakeMcp({ applications, secrets: existing.map(({ keys }) => keys.secret_key), createKeys: temporaryKeys })
+  const mcp = await startFakeMcp({ applications, secrets: existing.map(({ keys }) => keys.secret_key), createKeys: () => keyPool.shift() ?? temporaryKeys() })
   if (existing.length) {
     const apps = applications.map((app, index) => ({ ...app, keys: existing[index].keys }))
     writeFileSync(join(root, 'cli.json'), JSON.stringify({ apps }))
