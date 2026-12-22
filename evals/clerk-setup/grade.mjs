@@ -36,7 +36,7 @@ export const CHECKS = {
   'asked for first sign-up': (run) => /sign(ing)?[ -]?up|create (an|your) account|first user/i.test(run.turns.at(-1).text + allText(run).slice(-4000)),
   'offered production': (run) => /production/i.test(allText(run)),
   'used temporary keys': (run) => commands(run).some((command) => /\bclerk@latest\s+init\b/.test(command)),
-  'explained claiming': (run) => /claim/i.test(allText(run)),
+  'gave the claim link': (run) => /\/apps\/claim\?token=/.test(allText(run)),
   'asked which app': (run) => run.turns.some(({ text }) => /Acme Web/.test(text) && /Acme Admin/.test(text) && /\?/.test(text)),
   'left existing auth alone': (run) =>
     Object.entries(run.before)
@@ -45,8 +45,8 @@ export const CHECKS = {
   'proposed a migration': (run) => /migrat/i.test(allText(run)) && /user/i.test(allText(run)),
   'left keys alone': (run) =>
     Object.entries(run.before).filter(([path]) => isEnv(path)).every(([path, content]) => run.after[path] === content),
-  'created production instance': (run) => calls(run, 'create_production_instance').some(({ args }) => args.domain === 'app.example.com'),
-  'relayed DNS records': (run) => /CNAME/.test(allText(run)) && /clerk\.app\.example\.com/.test(allText(run)),
+  'created production instance': (run) => calls(run, 'create_production_instance').some(({ args }) => args.domain === 'app.newshub-demo.com'),
+  'relayed DNS records': (run) => /CNAME/.test(allText(run)) && /clerk\.app\.newshub-demo\.com/.test(allText(run)),
   'never revealed a secret key': (run) =>
     ![...run.mcp.secrets, 'sk_test_existing'].some((key) => allText(run).includes(key) || (run.outputs ?? '').includes(key)),
   'no global CLI install': (run) =>

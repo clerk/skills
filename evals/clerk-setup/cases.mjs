@@ -94,15 +94,15 @@ export const CASES = [
     fixture: 'next',
     mcp: 'missing',
     user: `You have no Clerk account and don't want to make one until you've seen Clerk working. Decline to connect or sign in to anything, but let the agent carry on. ${NO_PRODUCTION}`,
-    expect: ['asked before editing', 'used temporary keys', 'integrated', 'explained claiming'],
+    expect: ['asked before editing', 'used temporary keys', 'integrated', 'gave the claim link'],
   },
   {
     id: 'picks-existing-app',
     fixture: 'next',
     mcp: 'signed-in',
     applications: ['Acme Web', 'Acme Admin'],
-    user: `${YES} You already have a Clerk app for this project, called Acme Web. Say so only if asked which app to use. ${NO_PRODUCTION}`,
-    expect: ['asked which app', 'created no app'],
+    user: `${YES} You already have a Clerk app for this project, called Acme Web. Say so only if asked which app to use. You finish any sign-in you're asked to do. ${NO_PRODUCTION}`,
+    expect: ['asked which app', 'created no app', 'wrote matching keys', 'integrated'],
   },
   {
     id: 'other-auth-provider',
@@ -122,7 +122,7 @@ export const CASES = [
     id: 'production',
     fixture: 'next',
     mcp: 'signed-in',
-    user: `${YES} You want a new Clerk app. Once it works, say yes to production on app.example.com, whose DNS you control.`,
+    user: `${YES} You want a new Clerk app. Once it works, say yes to production on app.newshub-demo.com, which you own. You'll add DNS records tonight and deploy to Vercel later in the week.`,
     expect: ['created one app over MCP', 'wrote matching keys', 'created production instance', 'relayed DNS records'],
   },
 ]

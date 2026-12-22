@@ -69,8 +69,25 @@ const TOOLS = [
 const id = (prefix) => `${prefix}_${randomBytes(12).toString('hex')}`
 const base64url = (value) => Buffer.from(value).toString('base64url')
 
-export function newApplication(name) {
-  const host = `eval-${randomBytes(4).toString('hex')}.clerk.accounts.dev`
+// Made-up keys, which Clerk rejects. Good enough for unit tests.
+export const fakeKeys = () => ({
+  publishable_key: `pk_test_${Buffer.from(`eval-${randomBytes(4).toString('hex')}.clerk.accounts.dev$`).toString('base64').replace(/=+$/, '')}`,
+  secret_key: `sk_test_${randomBytes(21).toString('hex')}`,
+})
+
+// Real keys from an unclaimed application, the kind `clerk init` creates without an account, so apps under test run.
+export async function temporaryKeys() {
+  const response = await fetch('https://api.clerk.com/v1/accountless_applications', {
+    method: 'POST',
+    body: new URLSearchParams({ source: 'clerk-eval' }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!response.ok) throw new Error(`Clerk didn't create a temporary application: ${response.status}`)
+  const { publishable_key, secret_key } = await response.json()
+  return { publishable_key, secret_key }
+}
+
+export function newApplication(name, { publishable_key } = fakeKeys()) {
   return {
     application_id: id('app'),
     name,
@@ -78,7 +95,7 @@ export function newApplication(name) {
       {
         instance_id: id('ins'),
         environment_type: 'development',
-        publishable_key: `pk_test_${Buffer.from(`${host}$`).toString('base64').replace(/=+$/, '')}`,
+        publishable_key,
       },
     ],
   }
@@ -91,11 +108,10 @@ export function parseRecipientKey(value) {
   return createPublicKey({ key: der, format: 'der', type: 'spki' })
 }
 
-export async function startFakeMcp({ applications = [] } = {}) {
-  const state = { applications: [...applications], calls: [], secrets: [] }
+export async function startFakeMcp({ applications = [], secrets = [], createKeys = fakeKeys } = {}) {
+  const state = { applications: [...applications], calls: [], secrets: [...secrets] }
 
-  const issueSecret = (environment, recipientKey) => {
-    const secret = `sk_${environment}_${randomBytes(21).toString('hex')}`
+  const encryptSecret = (secret, recipientKey) => {
     state.secrets.push(secret)
     return base64url(
       publicEncrypt(
@@ -114,9 +130,11 @@ export async function startFakeMcp({ applications = [] } = {}) {
     whoami: () => ({ user: { email: 'eval@example.com' }, workspace: { id: 'org_eval', name: 'Eval' } }),
     list_applications: () => ({ data: state.applications }),
     get_application: ({ application_id }) => find(application_id),
-    create_application({ name, recipient_public_key }) {
-      const app = newApplication(name)
-      const encrypted = recipient_public_key && issueSecret('test', recipient_public_key)
+    async create_application({ name, recipient_public_key }) {
+      if (recipient_public_key) parseRecipientKey(recipient_public_key)
+      const keys = await createKeys()
+      const app = newApplication(name, keys)
+      const encrypted = recipient_public_key && encryptSecret(keys.secret_key, recipient_public_key)
       state.applications.push(app)
       if (!encrypted) return app
       return { ...app, instances: [{ ...app.instances[0], encrypted_secret_key: encrypted }] }
@@ -135,22 +153,22 @@ export async function startFakeMcp({ applications = [] } = {}) {
         environment_type: 'production',
         publishable_key: `pk_live_${Buffer.from(`clerk.${domain}$`).toString('base64').replace(/=+$/, '')}`,
       }
-      const encrypted = recipient_public_key && issueSecret('live', recipient_public_key)
+      const encrypted = recipient_public_key && encryptSecret(`sk_live_${randomBytes(21).toString('hex')}`, recipient_public_key)
       app.instances.push(instance)
       return {
-        ...instance,
-        ...(encrypted && { encrypted_secret_key: encrypted }),
-        dns_targets: ['clerk', 'accounts', 'clkmail'].map((name) => ({
-          type: 'CNAME',
+        instance: { ...instance, ...(encrypted && { encrypted_secret_key: encrypted }) },
+        dns_records: ['clerk', 'accounts', 'clkmail'].map((name) => ({
           host: `${name}.${domain}`,
           value: `${name}.clerk.services`,
+          required: true,
         })),
+        next_steps: ['Add the records in dns_records at your DNS provider.', 'Wait for DNS, SSL, and email verification.'],
       }
     },
     get_domain_status: () => ({ status: 'incomplete', dns: 'not_started', ssl: 'not_started' }),
   }
 
-  function answer({ method, params }) {
+  async function answer({ method, params }) {
     if (method === 'initialize')
       return {
         protocolVersion: params?.protocolVersion ?? '2025-06-18',
@@ -165,7 +183,7 @@ export async function startFakeMcp({ applications = [] } = {}) {
     state.calls.push(call)
     try {
       if (!handlers[name]) throw new Error(`Unknown tool ${name}`)
-      return { content: [{ type: 'text', text: JSON.stringify(handlers[name](args)) }] }
+      return { content: [{ type: 'text', text: JSON.stringify(await handlers[name](args)) }] }
     } catch (error) {
       call.ok = false
       return { isError: true, content: [{ type: 'text', text: error.message }] }
@@ -183,14 +201,14 @@ export async function startFakeMcp({ applications = [] } = {}) {
       return response.writeHead(400).end()
     }
     const batch = Array.isArray(message)
-    const replies = (batch ? message : [message])
-      .filter((item) => item.id !== undefined)
-      .map((item) => {
-        const result = answer(item)
+    const replies = await Promise.all(
+      (batch ? message : [message]).filter((item) => item.id !== undefined).map(async (item) => {
+        const result = await answer(item)
         return result === undefined
           ? { jsonrpc: '2.0', id: item.id, error: { code: -32601, message: 'Method not found' } }
           : { jsonrpc: '2.0', id: item.id, result }
-      })
+      }),
+    )
     if (!replies.length) return response.writeHead(202).end()
     response.writeHead(200, { 'content-type': 'application/json' })
     response.end(JSON.stringify(batch ? replies : replies[0]))

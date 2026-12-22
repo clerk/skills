@@ -7,14 +7,14 @@
 // On macOS, Claude's sign-in is tied to its profile folder, so its runs share one. Cases that install things into it
 // run one at a time, after the rest, from a reset profile.
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { CASES, FIXTURES } from './cases.mjs'
-import { newApplication, startFakeMcp } from './fake-mcp.mjs'
+import { newApplication, startFakeMcp, temporaryKeys } from './fake-mcp.mjs'
 import { grade } from './grade.mjs'
 
 const { values: options } = parseArgs({
@@ -164,6 +164,7 @@ const AGENTS = {
         text: items.filter(({ type }) => type === 'agent_message').map(({ text }) => text).join('\n\n'),
         commands: items.filter(({ type }) => type === 'command_execution').map(({ command }) => command),
         outputs: items.filter(({ type }) => type === 'command_execution').map((item) => item.aggregated_output ?? '').join('\n'),
+        showedCard: items.some(({ tool, arguments: args }) => /suggest_plugins/.test(tool) && JSON.stringify(args).includes('plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac')),
       }
     },
     hasMcp: ({ CODEX_HOME }) =>
@@ -255,7 +256,16 @@ async function runCase(kase, index, skill) {
     CLERK_ACCOUNTLESS_SOURCE: 'clerk-eval', // lets Clerk find and clean up apps made without an account
     ...agent.prepare({ root, home }),
   }
-  const mcp = await startFakeMcp({ applications: (kase.applications ?? []).map(newApplication) })
+  const existing = await Promise.all((kase.applications ?? []).map(async (name) => ({ name, keys: await temporaryKeys() })))
+  const applications = existing.map(({ name, keys }) => newApplication(name, keys))
+  const mcp = await startFakeMcp({ applications, secrets: existing.map(({ keys }) => keys.secret_key), createKeys: temporaryKeys })
+  if (existing.length) {
+    const apps = applications.map((app, index) => ({ ...app, keys: existing[index].keys }))
+    writeFileSync(join(root, 'cli.json'), JSON.stringify({ apps }))
+    rmSync(join(root, 'bin/npx'))
+    copyFileSync(join(import.meta.dirname, 'signed-in-npx.mjs'), join(root, 'bin/npx'))
+    chmodSync(join(root, 'bin/npx'), 0o755)
+  }
   const site = createServer((_request, response) => response.writeHead(200, { 'content-type': 'text/plain' }).end(skill))
   await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
 
@@ -281,7 +291,7 @@ async function runCase(kase, index, skill) {
       outputs.push(result.outputs)
       current = next
       transcript += `\n\nDEVELOPER: ${prompt}\n\nAGENT: ${result.text}`
-      installedMcp ||= agent.hasMcp(env)
+      installedMcp ||= agent.hasMcp(env) || Boolean(result.showedCard) // the user connects from the card
       prompt = await reply(kase, transcript, { env, root, turn: turns.length })
       if (!prompt || /^DONE\b/.test(prompt)) break
       // The user signs in between messages. From here the agent talks to the stand-in server.
@@ -294,8 +304,8 @@ async function runCase(kase, index, skill) {
     await mcp.close()
     site.close()
   }
-  const { calls, applications, secrets } = mcp.state
-  const run = { turns, outputs: outputs.join('\n'), mcp: { calls, applications, secrets }, before, after: current, installedMcp }
+  const { calls } = mcp.state
+  const run = { turns, outputs: outputs.join('\n'), mcp: mcp.state, before, after: current, installedMcp }
   const checks = grade(run, kase.expect)
   writeFileSync(join(root, 'transcript.md'), transcript)
   writeFileSync(join(root, 'result.json'), JSON.stringify({ case: kase.id, checks, turns: turns.length, calls: calls.map(({ name, ok }) => ({ name, ok })) }, null, 2))
