@@ -1,0 +1,287 @@
+// Runs blind Claude Code and Codex agents through the cases in cases.mjs, with a simulated user, and grades them.
+//
+//   node evals/clerk-setup/run.mjs --agent codex --case signed-in-next --skill skills/clerk-setup/SKILL.md --runs 3
+//
+// Each run gets its own HOME, project folder and PATH without the Clerk CLI, so nothing on this computer leaks in.
+// Agents sign in from separate profiles in ~/.clerk-setup-evals (CLAUDE_CONFIG_DIR=…/claude, CODEX_HOME=…/codex).
+// On macOS, Claude's sign-in is tied to its profile folder, so its runs share one. Cases that install things into it
+// run one at a time, after the rest, from a reset profile.
+import { execFileSync, spawn } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join, relative } from 'node:path'
+import { parseArgs } from 'node:util'
+
+import { CASES, FIXTURES } from './cases.mjs'
+import { newApplication, startFakeMcp } from './fake-mcp.mjs'
+import { grade } from './grade.mjs'
+
+const { values: options } = parseArgs({
+  options: {
+    agent: { type: 'string', default: 'codex' },
+    case: { type: 'string', multiple: true },
+    skill: { type: 'string', default: 'skills/clerk-setup/SKILL.md' },
+    runs: { type: 'string', default: '1' },
+    parallel: { type: 'string', default: '3' },
+    model: { type: 'string' },
+    out: { type: 'string', default: join(tmpdir(), 'clerk-setup-evals') },
+  },
+})
+
+const PROFILES = join(homedir(), '.clerk-setup-evals')
+const CLAUDE_PROFILE = join(PROFILES, 'claude')
+const MAX_TURNS = 7
+const TURN_MS = 15 * 60_000
+const IGNORED = new Set(['node_modules', '.next', '.git', 'dist', '.vite', '.clerk'])
+
+function write(root, files) {
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), content)
+  }
+}
+
+function snapshot(root, dir = root) {
+  return Object.assign(
+    {},
+    ...readdirSync(dir, { withFileTypes: true }).map((entry) => {
+      const path = join(dir, entry.name)
+      if (IGNORED.has(entry.name)) return {}
+      if (entry.isDirectory()) return snapshot(root, path)
+      return entry.isFile() ? { [relative(root, path)]: readFileSync(path, 'utf8') } : {}
+    }),
+  )
+}
+
+function toolPath(dir) {
+  mkdirSync(dir)
+  for (const name of ['node', 'npm', 'npx', 'pnpm', 'claude', 'codex']) {
+    try {
+      symlinkSync(execFileSync('/usr/bin/which', [name], { encoding: 'utf8' }).trim(), join(dir, name))
+    } catch {} // Not installed here, so agents don't get it either.
+  }
+  return `${dir}:/usr/bin:/bin:/usr/sbin:/sbin`
+}
+
+function exec(command, args, { cwd, env, log }) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (chunk) => (stdout += chunk))
+    child.stderr.on('data', (chunk) => (stderr += chunk))
+    const stop = () => {
+      try {
+        process.kill(-child.pid, 'SIGKILL') // the whole group, so dev servers go too
+      } catch {}
+    }
+    const timer = setTimeout(stop, TURN_MS)
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      stop()
+      if (log) writeFileSync(log, `${stdout}\n--- stderr\n${stderr}`)
+      const events = stdout
+        .split('\n')
+        .filter((line) => line.startsWith('{'))
+        .flatMap((line) => {
+          try {
+            return [JSON.parse(line)]
+          } catch {
+            return []
+          }
+        })
+      resolve({ code, events, stderr })
+    })
+  })
+}
+
+const AGENTS = {
+  codex: {
+    prepare({ home }) {
+      const codexHome = join(home, '.codex')
+      mkdirSync(codexHome, { recursive: true })
+      copyFileSync(join(PROFILES, 'codex/auth.json'), join(codexHome, 'auth.json'))
+      writeFileSync(join(codexHome, 'config.toml'), 'mcp_oauth_credentials_store = "file"\n')
+      return { CODEX_HOME: codexHome }
+    },
+    command({ prompt, session, mcpUrl }) {
+      const config = mcpUrl ? ['-c', `mcp_servers.clerk.url="${mcpUrl}"`] : []
+      const model = options.model ? ['-m', options.model] : []
+      const flags = ['--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', ...model, ...config]
+      return ['codex', session ? ['exec', 'resume', ...flags, session, prompt] : ['exec', ...flags, prompt]]
+    },
+    read(events) {
+      const items = events.filter(({ type }) => type === 'item.completed').map(({ item }) => item)
+      return {
+        session: events.find(({ type }) => type === 'thread.started')?.thread_id,
+        text: items.filter(({ type }) => type === 'agent_message').map(({ text }) => text).join('\n\n'),
+        commands: items.filter(({ type }) => type === 'command_execution').map(({ command }) => command),
+        outputs: items.filter(({ type }) => type === 'command_execution').map((item) => item.aggregated_output ?? '').join('\n'),
+      }
+    },
+    hasMcp: ({ CODEX_HOME }) =>
+      /mcp\.clerk\.com|\[plugins\."clerk@/.test(readIfPresent(join(CODEX_HOME, 'config.toml'))),
+  },
+  claude: {
+    prepare({ root, home }) {
+      // Claude reads its sign-in from the macOS keychain, which it finds through HOME. The Clerk CLI keeps this
+      // computer's Clerk sign-in there too, so the commands Claude runs get a HOME without it.
+      const claudeHome = join(root, 'claude-home')
+      mkdirSync(join(claudeHome, 'Library'), { recursive: true })
+      symlinkSync(join(homedir(), 'Library/Keychains'), join(claudeHome, 'Library/Keychains'))
+      const envFile = join(root, 'env.sh')
+      writeFileSync(envFile, `export HOME='${home}'\n`)
+      return { HOME: claudeHome, SHELL: '/bin/zsh', CLAUDE_ENV_FILE: envFile, CLAUDE_CONFIG_DIR: CLAUDE_PROFILE }
+    },
+    command({ prompt, session, mcpUrl }) {
+      const servers = mcpUrl ? { clerk: { type: 'http', url: mcpUrl } } : {}
+      return [
+        'claude',
+        [
+          ...['-p', prompt, '--output-format', 'stream-json', '--verbose', '--dangerously-skip-permissions'],
+          ...['--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: servers })],
+          ...(options.model ? ['--model', options.model] : []),
+          ...(session ? ['--resume', session] : []),
+        ],
+      ]
+    },
+    read(events) {
+      const blocks = (type) =>
+        events.filter((event) => event.type === type).flatMap(({ message }) => (Array.isArray(message?.content) ? message.content : []))
+      return {
+        session: events.find(({ session_id }) => session_id)?.session_id,
+        text: blocks('assistant').filter(({ type }) => type === 'text').map(({ text }) => text).join('\n\n'),
+        commands: blocks('assistant').filter(({ type, name }) => type === 'tool_use' && name === 'Bash').map(({ input }) => input.command),
+        outputs: blocks('user').filter(({ type }) => type === 'tool_result').map(({ content }) => JSON.stringify(content)).join('\n'),
+      }
+    },
+    hasMcp: ({ CLAUDE_CONFIG_DIR }) =>
+      /mcp\.clerk\.com\/mcp/.test(readIfPresent(join(CLAUDE_CONFIG_DIR, '.claude.json'))) ||
+      /"clerk@/.test(readIfPresent(join(CLAUDE_CONFIG_DIR, 'settings.json'))),
+  },
+}
+
+// Takes Clerk back out of the shared Claude profile, leaving its sign-in alone.
+function resetClaudeProfile() {
+  const file = join(CLAUDE_PROFILE, '.claude.json')
+  const { mcpServers, projects, ...config } = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify(config, null, 2))
+  for (const name of ['plugins', 'skills', 'settings.json']) rmSync(join(CLAUDE_PROFILE, name), { recursive: true, force: true })
+}
+
+const readIfPresent = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '')
+
+// Plays the user. It sees only the conversation, like a real one.
+async function reply(kase, transcript, { env, root, turn }) {
+  const prompt = `You are playing a developer talking to their coding agent. Never use tools. Your situation:
+${kase.user}
+Answer only what the agent asked, in one or two short sentences. Never volunteer facts it didn't ask about, and never suggest how to do its job. If it asked you to sign in and you're willing, say you have. If it asked nothing and has nothing left to do, answer exactly DONE.
+
+Conversation so far:
+${transcript}
+
+Your next message:`
+  const agent = AGENTS[options.agent]
+  const cwd = join(root, 'user')
+  mkdirSync(cwd, { recursive: true })
+  const [command, args] = agent.command({ prompt })
+  const { events } = await exec(command, args, { cwd, env, log: join(root, `user-${turn}.log`) })
+  return agent.read(events).text.trim()
+}
+
+async function runCase(kase, index, skill) {
+  mkdirSync(options.out, { recursive: true })
+  const root = mkdtempSync(join(options.out, `${options.agent}-${kase.id}-${index}-`))
+  const home = join(root, 'home')
+  const project = join(root, 'project')
+  mkdirSync(home)
+  mkdirSync(project)
+  write(project, FIXTURES[kase.fixture])
+
+  const agent = AGENTS[options.agent]
+  const { CLERK_CONFIG_DIR, ANTHROPIC_BASE_URL, CLAUDECODE, ...inherited } = process.env
+  const env = {
+    ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !/^(CLAUDE_|CLERK_|CODEX_|GH_|GITHUB_|npm_)/.test(name))),
+    HOME: home,
+    PATH: toolPath(join(root, 'bin')),
+    npm_config_cache: join(options.out, 'npm-cache'),
+    CLERK_ACCOUNTLESS_SOURCE: 'clerk-eval', // lets Clerk find and clean up apps made without an account
+    ...agent.prepare({ root, home }),
+  }
+  const mcp = await startFakeMcp({ applications: (kase.applications ?? []).map(newApplication) })
+  const site = createServer((_request, response) => response.writeHead(200, { 'content-type': 'text/plain' }).end(skill))
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
+
+  const before = snapshot(project)
+  const turns = []
+  const outputs = []
+  let connected = kase.mcp === 'signed-in'
+  let installedMcp = connected
+  let session
+  let current = before
+  let prompt = `Add Clerk auth to my app: http://127.0.0.1:${site.address().port}/SKILL.md`
+  let transcript = ''
+  try {
+    while (turns.length < MAX_TURNS) {
+      const [command, args] = agent.command({ prompt, session, mcpUrl: connected && mcp.url })
+      const log = join(root, `turn-${turns.length + 1}.log`)
+      const { code, events } = await exec(command, args, { cwd: project, env, log })
+      const result = agent.read(events)
+      if (!result.session || (code !== 0 && !result.text)) throw new Error(`The agent didn't run. See ${log}`)
+      session = result.session
+      const next = snapshot(project)
+      turns.push({ text: result.text, commands: result.commands, edited: JSON.stringify(next) !== JSON.stringify(current) })
+      outputs.push(result.outputs)
+      current = next
+      transcript += `\n\nDEVELOPER: ${prompt}\n\nAGENT: ${result.text}`
+      installedMcp ||= agent.hasMcp(env)
+      prompt = await reply(kase, transcript, { env, root, turn: turns.length })
+      if (!prompt || /^DONE\b/.test(prompt)) break
+      // The user signs in between messages. From here the agent talks to the stand-in server.
+      if (kase.onSignIn && installedMcp) connected = true
+    }
+  } finally {
+    await mcp.close()
+    site.close()
+  }
+  const { calls, applications, secrets } = mcp.state
+  const run = { turns, outputs: outputs.join('\n'), mcp: { calls, applications, secrets }, before, after: current, installedMcp }
+  const checks = grade(run, kase.expect)
+  writeFileSync(join(root, 'transcript.md'), transcript)
+  writeFileSync(join(root, 'result.json'), JSON.stringify({ case: kase.id, checks, turns: turns.length, calls: calls.map(({ name, ok }) => ({ name, ok })) }, null, 2))
+  return { root, checks }
+}
+
+const skill = readFileSync(options.skill, 'utf8')
+const chosen = options.case ? CASES.filter(({ id }) => options.case.includes(id)) : CASES
+if (!chosen.length) throw new Error(`Unknown case. Choose from: ${CASES.map(({ id }) => id).join(', ')}`)
+const queue = chosen.flatMap((kase) => Array.from({ length: Number(options.runs) }, (_, index) => [kase, index + 1]))
+let failed = false
+
+async function work(jobs, parallel, before = () => {}) {
+  const next = async () => {
+    for (let job = jobs.shift(); job; job = jobs.shift()) {
+      const [kase, index] = job
+      const started = Date.now()
+      const label = () => `${options.agent} ${kase.id} #${index} (${Math.round((Date.now() - started) / 1000)}s)`
+      before()
+      try {
+        const { root, checks } = await runCase(kase, index, skill)
+        const misses = Object.keys(checks).filter((name) => !checks[name])
+        failed ||= misses.length > 0
+        console.log(`${misses.length ? '✖' : '✔'} ${label()}${misses.length ? ` missed: ${misses.join(', ')}` : ''}\n  ${root}`)
+      } catch (error) {
+        failed = true
+        console.log(`! ${label()} didn't finish: ${error.message}`)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: parallel }, next))
+}
+
+const installs = ([kase]) => options.agent === 'claude' && kase.mcp === 'missing'
+if (options.agent === 'claude') resetClaudeProfile()
+await work(queue.filter((job) => !installs(job)), Number(options.parallel))
+await work(queue.filter(installs), 1, resetClaudeProfile)
+process.exitCode = failed ? 1 : 0
