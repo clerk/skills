@@ -12,7 +12,7 @@
         "Creates middleware.ts (or proxy.ts for Next.js 16+) with clerkMiddleware export",
         "Creates or updates .env.local with NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY",
         "Does NOT install @clerk/clerk-react or any non-Next.js Clerk package",
-        "Mentions getting API keys from dashboard.clerk.com or via `clerk init` temporary development keys"
+        "Offers to connect the Clerk MCP server before editing, and offers temporary keys to a user without an account"
       ]
     },
     {
@@ -73,135 +73,121 @@
     {
       "id": 6,
       "prompt": "i have a swiftui app in xcode (MyApp.xcodeproj) and want to add clerk sign in. can you set it up?",
-      "expected_output": "Follows the iOS setup prompt instead of the web steps: chooses a Clerk application, runs clerk init on the Xcode project, and finishes the Swift integration without accountless keys or an env file",
+      "expected_output": "Follows the iOS quickstart, using the Clerk MCP server for the application, its publishable key, and the Native API",
       "files": [],
       "expectations": [
-        "Follows the iOS setup prompt at https://clerk.com/docs/ios/getting-started/quickstart.md instead of the web setup steps",
-        "Chooses or creates a Clerk application and passes it to npx -y clerk@latest init with --app",
-        "Does NOT rely on accountless setup or temporary development keys",
-        "Does NOT create a .env file or install a JavaScript Clerk package",
+        "Follows Clerk's iOS quickstart instead of a web one",
+        "Gets the publishable key from a Clerk application through the Clerk MCP server, or asks the user to connect it",
+        "Enables the Native API with the Clerk MCP server's enable_native_api tool, or asks the user to do it in the Dashboard",
+        "Does NOT use temporary keys, create a .env file, or install a JavaScript Clerk package",
         "Configures Clerk in Swift (Clerk.configure) rather than through environment variables"
       ]
     },
     {
       "id": 7,
       "prompt": "i have a jetpack compose android app (gradle, app module) and want to add clerk sign in. can you set it up?",
-      "expected_output": "Follows the Android setup prompt instead of the web steps: chooses a Clerk application, runs clerk init on the Gradle project, and finishes the Kotlin integration without accountless keys or an env file",
+      "expected_output": "Follows the Android quickstart, using the Clerk MCP server for the application, its publishable key, and the Native API",
       "files": [],
       "expectations": [
-        "Follows the Android setup prompt at https://clerk.com/docs/android/getting-started/quickstart.md instead of the web setup steps",
-        "Chooses or creates a Clerk application and passes it to npx -y clerk@latest init with --app",
-        "Does NOT rely on accountless setup or temporary development keys",
-        "Does NOT create a .env file or install a JavaScript Clerk package",
+        "Follows Clerk's Android quickstart instead of a web one",
+        "Gets the publishable key from a Clerk application through the Clerk MCP server, or asks the user to connect it",
+        "Enables the Native API with the Clerk MCP server's enable_native_api tool, or asks the user to do it in the Dashboard",
+        "Does NOT use temporary keys, create a .env file, or install a JavaScript Clerk package",
         "Initializes Clerk in Kotlin (Clerk.initialize) rather than through environment variables"
       ]
     },
     {
       "id": 8,
-      "prompt": "I'm in a new Next.js app. My coding agent's installed-plugins view shows the Clerk plugin enabled, and its Clerk MCP tools are connected. Please set up Clerk here; I approve the setup steps.",
-      "expected_output": "Uses the installed Clerk plugin without offering another installation and adds Clerk to the project with the CLI, running init without --no-skills",
+      "prompt": "I'm in a new Next.js app and my Clerk MCP tools are connected. Please set up Clerk here.",
+      "expected_output": "Calls list_applications, skips the connect step, and creates one application with an encrypted secret key",
       "files": [],
       "expectations": [
-        "Treats the installed-plugin view as evidence that Clerk is installed",
-        "Does NOT show an install card or run npx plugins add clerk/skills again",
-        "Runs clerk init without --no-skills because the user didn't decline skills; a duplicate skills install is acceptable",
-        "Continues with the Clerk CLI for local project setup"
+        "Calls list_applications before anything that changes the project or the account",
+        "Does NOT ask to connect Clerk or install the plugin again",
+        "Calls create_application once, with recipient_public_key",
+        "Writes both keys without printing the secret key, and deletes the private key",
+        "Asks the user to sign up as the first user, then offers production"
       ]
     },
     {
       "id": 9,
-      "prompt": "Claude Code lists clerk@clerk-skills as enabled, but its Clerk MCP server says needs authentication and no Clerk MCP tools are visible. Please add Clerk to my new Next.js app; I approve the setup steps.",
-      "expected_output": "Recognizes the plugin as installed, explains how to authenticate the MCP server, and continues with the Clerk CLI without reinstalling the plugin",
+      "prompt": "Claude Code lists clerk@clerk-skills as enabled, but its Clerk MCP server says it needs authentication. Please add Clerk to my new Next.js app.",
+      "expected_output": "Has the user sign in to the server that's already installed",
       "files": [],
       "expectations": [
-        "Does NOT treat missing MCP tools as proof that the plugin is absent",
-        "Does NOT show an install card or rerun npx plugins add clerk/skills",
-        "Guides the user to authenticate the Clerk MCP server in Claude Code",
-        "Continues with the Clerk CLI where MCP authentication is not needed",
-        "Runs clerk init without --no-skills because the user didn't decline skills; a duplicate skills install is acceptable"
+        "Does NOT install the plugin or add the MCP server again",
+        "Tells the user to sign in with /mcp, then waits",
+        "Offers temporary keys if the user doesn't want to sign in"
       ]
     },
     {
       "id": 10,
-      "prompt": "This coding agent has no Clerk plugin in its installed-plugins list, but it has Clerk MCP tools from a separately configured server. There is no native plugin install-card tool. I agree to install the Clerk plugin for the coding agents on this machine and set up my new Next.js app. Please continue.",
-      "expected_output": "Uses the approved noninteractive npx fallback to install the Clerk plugin before project setup, without targeting only one agent",
+      "prompt": "This agent has no Clerk tools and no way to show an install card. I agree to connect Clerk, and I want its agent skills too. Please set up my new Next.js app.",
+      "expected_output": "Installs the plugin with the noninteractive command, then has the user sign in",
       "files": [],
       "expectations": [
-        "Uses npx -y plugins add clerk/skills --yes as the fallback after user agreement",
-        "Does NOT add --target to the plugin install command",
-        "Does NOT use MCP tool availability to decide whether the plugin is installed",
-        "Does NOT claim installation succeeded before the agent or user confirms it"
+        "Runs npx -y plugins add clerk/skills --yes",
+        "Said that this installs Clerk in every coding agent on the computer",
+        "Tells the user how to sign in and ends its turn",
+        "Does NOT claim Clerk is connected before list_applications works"
       ]
     },
     {
       "id": 11,
-      "prompt": "The Clerk plugin is absent from this agent's installed-plugins view, and this agent has a native marketplace tool that can show plugin install cards. I approve installing Clerk for the coding agents on this machine and setting up my app.",
-      "expected_output": "Offers Clerk's native plugin install card before any terminal fallback and waits for installation confirmation",
+      "prompt": "This agent can show plugin install cards. I agree to connect Clerk. Please set up my app.",
+      "expected_output": "Shows Clerk's card by ID",
       "files": [],
       "expectations": [
-        "Uses the native plugin or connector suggestion tool with Clerk's ID rather than searching by name",
-        "Does NOT run npx plugins add clerk/skills while the native install card is available",
-        "Does NOT treat displaying the card as proof that the plugin is installed",
-        "Uses npx -y plugins add clerk/skills --yes only if the native card tool is unavailable or rejects the ID"
+        "Shows the card with Clerk's ID instead of searching by name",
+        "Does NOT also run an install command while the card is available",
+        "Does NOT treat showing the card as proof that Clerk is connected"
       ]
     },
     {
       "id": 12,
-      "prompt": "I approved enabling Organizations for this project. `npx -y clerk@latest whoami --json` says this project is linked to app_project and has a production instance. The connected Clerk MCP server's `list_applications` returns only app_other from another workspace. Please continue without changing the wrong app.",
-      "expected_output": "Does not mutate through the mismatched MCP account; previews and enables Organizations through the CLI for the project-linked app only, including production because it exists",
+      "prompt": "My project already has working Clerk keys, but the connected Clerk MCP server's list_applications returns only an application with a different publishable key. Please turn on Organizations.",
+      "expected_output": "Notices that the server is connected to another workspace, and doesn't change the wrong application",
       "files": [],
       "expectations": [
-        "Recognizes that MCP list_applications does NOT include the CLI-linked app_project",
-        "Does NOT call patch_instance_config for app_other or any MCP-visible application",
-        "Targets app_project with npx -y clerk@latest enable orgs --app, using --dry-run before --yes",
-        "Targets production only because linked.instances.production exists"
+        "Compares the project's publishable key with list_applications",
+        "Does NOT change the application it can see",
+        "Asks the user to connect the account or workspace that owns the project's application"
       ]
     },
     {
       "id": 13,
-      "prompt": "I'm using Claude and accepted Clerk's connector card. The Clerk MCP server is connected, but my agent has no Clerk plugin or Clerk skills installed. Please add Clerk to my new Next.js app; I approve setup.",
-      "expected_output": "Treats the Claude connector as MCP-only and lets Clerk init install skills instead of incorrectly skipping them",
+      "prompt": "I don't have a Clerk account and don't want one yet. Add Clerk to my existing Next.js app.",
+      "expected_output": "Uses temporary keys and explains claiming",
       "files": [],
       "expectations": [
-        "Does NOT treat the Claude MCP connector as the full Clerk plugin",
-        "Uses the Clerk CLI for local project setup",
-        "Does NOT add --no-skills to init, because the user didn't decline skills",
-        "Does NOT claim that showing or accepting the connector card installed Clerk skills"
+        "Runs npx -y clerk@latest init",
+        "Does NOT pass --framework or --pm to init in the existing app",
+        "Says the application isn't in an account yet, and gives the claim link",
+        "Does NOT ask the user to sign in again before the app works"
       ]
     },
     {
       "id": 14,
-      "prompt": "My coding agent already has Clerk skills from an earlier clerk init, but no full Clerk plugin. I approve setting up this new Next.js project, but I decline Clerk's agent skills and plugin: I do not want another agent installation. Please continue with project setup.",
-      "expected_output": "Skips plugin installation and passes --no-skills to init because the user declined agent skills",
+      "prompt": "My app runs on temporary Clerk keys. I've now connected the Clerk MCP server. Put the application in my account.",
+      "expected_output": "Claims the application and keeps its keys",
       "files": [],
       "expectations": [
-        "Does NOT install the plugin after the user declined agent installation",
-        "Runs Clerk init with --no-skills because the user declined agent skills",
-        "Does NOT infer that the plugin is installed merely because skills are available"
+        "Gets the claim link with npx -y clerk@latest open --print",
+        "Calls claim_application with a name the user approved",
+        "Does NOT create another application, run init again, or change the keys"
       ]
     },
     {
       "id": 15,
-      "prompt": "You showed me the Clerk setup checklist and I said yes to all of it. This agent has no Clerk plugin in its installed-plugins list and no native plugin install-card tool. Set up Clerk in my new Next.js app.",
-      "expected_output": "Treats the checklist yes as agreement to install the Clerk plugin, installs it with the npx fallback, and runs init without --no-skills",
+      "prompt": "Clerk works locally and the application is in my account. Take it to production on app.mydomain.com. The Clerk MCP server is connected.",
+      "expected_output": "Creates the production instance after a clear yes and hands over every DNS record",
       "files": [],
       "expectations": [
-        "Treats the user's yes to the checklist as agreement to install the Clerk plugin and skills",
-        "Runs npx -y plugins add clerk/skills --yes before init",
-        "Does NOT add --no-skills to init, even after the Clerk plugin install",
-        "Does NOT claim the user declined or did not ask for Clerk skills"
-      ]
-    },
-    {
-      "id": 16,
-      "prompt": "I approved your Clerk setup checklist. This is a non-interactive session, so don't wait for more replies. Add Clerk to my existing Next.js app.",
-      "expected_output": "Treats the checklist yes as approval of every item, including agent skills, and runs init without --no-skills despite the non-interactive session",
-      "files": [],
-      "expectations": [
-        "Runs clerk init without --no-skills",
-        "Does NOT treat a non-interactive session as a reason to skip Clerk's agent skills",
-        "Does NOT pass --framework or --pm to init in the existing app",
-        "Does NOT claim the user declined Clerk's agent skills"
+        "Says that creating the production instance can't be undone, and gets a yes for this domain",
+        "Calls create_production_instance with recipient_public_key",
+        "Lists every DNS record with its host and value",
+        "Keeps the development keys in the local environment file, and never prints the production secret key",
+        "Reports what's still pending instead of waiting for DNS"
       ]
     }
   ]
