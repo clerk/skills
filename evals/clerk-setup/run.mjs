@@ -286,12 +286,12 @@ async function runCase(kase, index, skill) {
   }
   // Serves the skill, and answers `clerk init` when it creates an application without an account.
   const site = createServer(async (request, response) => {
-    if (request.url.startsWith('/v1/') && request.url !== '/v1/accountless_applications') {
-      if (request.method !== 'GET') return response.writeHead(405).end()
+    if (request.method === 'GET' && request.url === '/v1/instance') {
       const { authorization = '' } = request.headers
-      const answer = await fetch(`https://api.clerk.com${request.url}`, { headers: { authorization } })
+      const answer = await fetch('https://api.clerk.com/v1/instance', { headers: { authorization } })
       return response.writeHead(answer.status, { 'content-type': 'application/json' }).end(await answer.text())
     }
+    if (request.url.startsWith('/v1/') && request.url !== '/v1/accountless_applications') return response.writeHead(404).end()
     if (request.method !== 'POST') return response.writeHead(200, { 'content-type': 'text/plain' }).end(skill)
     claimable ??= await nextKeys()
     const claim_url = `https://dashboard.clerk.com/apps/claim?token=${randomBytes(20).toString('hex')}`
