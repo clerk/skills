@@ -57,6 +57,16 @@ const TOOLS = [
     ),
   ],
   [
+    'check_domain_dns',
+    'Ask Clerk to check a domain\'s DNS records now.',
+    object({ application_id: string('Application ID.'), domain: string('Domain name.') }, ['application_id', 'domain']),
+  ],
+  [
+    'get_deploy_oauth_providers',
+    'List the social providers that need the user\'s own credentials in production.',
+    object({ application_id: string('Application ID.') }, ['application_id']),
+  ],
+  [
     'get_domain_status',
     'Return DNS, SSL, and email verification for an application domain.',
     object({ application_id: string('Application ID.'), domain: string('Domain name.') }, [
@@ -157,15 +167,23 @@ export async function startFakeMcp({ applications = [], secrets = [], createKeys
       app.instances.push(instance)
       return {
         instance: { ...instance, ...(encrypted && { encrypted_secret_key: encrypted }) },
-        dns_records: ['clerk', 'accounts', 'clkmail'].map((name) => ({
-          host: `${name}.${domain}`,
-          value: `${name}.clerk.services`,
-          required: true,
-        })),
+        dns_records: [
+          ...['clerk', 'accounts', 'clkmail'].map((name) => ({
+            host: `${name}.${domain}`,
+            value: `${name}.clerk.services`,
+            required: true,
+            record_type: 'CNAME',
+          })),
+          { host: `_dmarc.${domain}`, value: 'v=DMARC1; p=none;', required: true, record_type: 'TXT' },
+        ],
         next_steps: ['Add the records in dns_records at your DNS provider.', 'Wait for DNS, SSL, and email verification.'],
       }
     },
     get_domain_status: () => ({ status: 'incomplete', dns: 'not_started', ssl: 'not_started' }),
+    check_domain_dns: () => ({ status: 'incomplete', dns: 'in_progress', ssl: 'not_started' }),
+    get_deploy_oauth_providers: () => ({
+      providers: [{ provider: 'google', required_credential_keys: ['client_id', 'client_secret'], configured: false }],
+    }),
   }
 
   async function answer({ method, params }) {

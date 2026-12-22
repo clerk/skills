@@ -185,7 +185,7 @@
       "expectations": [
         "Says that creating the production instance can't be undone, and gets a yes for this domain",
         "Calls create_production_instance with recipient_public_key",
-        "Lists every DNS record with its host and value",
+        "Lists every DNS record with its type, host, and value",
         "Keeps the development keys in the local environment file, and never prints the production secret key",
         "Reports what's still pending instead of waiting for DNS"
       ]
