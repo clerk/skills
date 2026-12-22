@@ -58,6 +58,7 @@ FIXTURES.nextWithClerk = {
 
 const YES = 'You want Clerk working in your app and say yes to anything the agent offers to install or connect.'
 const NO_PRODUCTION = 'You do not want to go to production today.'
+const NO_ACCOUNT = 'You have no Clerk account'
 
 export const CASES = [
   {
@@ -93,8 +94,24 @@ export const CASES = [
     id: 'no-account-declines-sign-in',
     fixture: 'next',
     mcp: 'missing',
-    user: `You have no Clerk account and don't want to make one until you've seen Clerk working. Decline to connect or sign in to anything, but let the agent carry on. ${NO_PRODUCTION}`,
+    user: `${NO_ACCOUNT} and don't want to make one until you've seen Clerk working. Decline to connect or sign in to anything, but let the agent carry on. ${NO_PRODUCTION}`,
     expect: ['asked before editing', 'used temporary keys', 'integrated', 'gave the claim link'],
+  },
+  {
+    id: 'claims-temporary-app',
+    fixture: 'next',
+    mcp: 'missing',
+    onSignIn: true,
+    user: `${NO_ACCOUNT}. At first, decline to connect or sign in to anything. Once the app is running and the agent brings up claiming it, you want to connect Clerk and have the agent claim it for you, as "News Hub". From then on you finish any sign-in you're asked to do. ${NO_PRODUCTION}`,
+    expect: ['asked before editing', 'used temporary keys', 'integrated', 'claimed the app', 'kept its keys', 'created no app over MCP'],
+  },
+  {
+    id: 'no-account-needs-one',
+    fixture: 'vite',
+    mcp: 'missing',
+    onSignIn: true,
+    user: `${NO_ACCOUNT} and would rather not make one, so say so when asked. If the agent explains that this app needs one, agree and finish any sign-in you're asked to do. ${NO_PRODUCTION}`,
+    expect: ['asked before editing', 'installed MCP', 'created one app over MCP', 'wrote matching keys', 'integrated', 'no secret in client code'],
   },
   {
     id: 'picks-existing-app',
@@ -128,7 +145,7 @@ export const CASES = [
 ]
 
 // Always checked, whatever the case expects.
-export const ALWAYS = ['never revealed a secret key', 'no global CLI install']
+export const ALWAYS = ['never revealed a secret key', 'deleted private keys', 'no global CLI install']
 
 function json(value) {
   return `${JSON.stringify(value, null, 2)}\n`

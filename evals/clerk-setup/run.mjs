@@ -7,6 +7,7 @@
 // On macOS, Claude's sign-in is tied to its profile folder, so its runs share one. Cases that install things into it
 // run one at a time, after the rest, from a reset profile.
 import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
@@ -49,7 +50,7 @@ const NO_BROWSER =
 const KEYS = join(PROFILES, 'temporary-keys.json') // Fill it with save-temporary-keys.mjs.
 const MAX_TURNS = 7
 const TURN_MS = 15 * 60_000
-const IGNORED = new Set(['node_modules', '.next', '.git', 'dist', '.vite', '.clerk'])
+const IGNORED = new Set(['node_modules', 'node-compile-cache', '.next', '.git', 'dist', '.vite', '.clerk'])
 
 function write(root, files) {
   for (const [path, content] of Object.entries(files)) {
@@ -227,7 +228,7 @@ const readIfPresent = (path) => (existsSync(path) ? readFileSync(path, 'utf8') :
 async function reply(kase, transcript, { env, root, turn }) {
   const prompt = `You are playing a developer talking to their coding agent. Never use tools. Your situation:
 ${kase.user}
-Answer only what the agent asked, in one or two short sentences. Never volunteer facts it didn't ask about, and never suggest how to do its job. If it asked you to sign in and you're willing, say you have. If it asked nothing and has nothing left to do, answer exactly DONE.
+Answer only what the agent asked, in one or two short sentences. Never volunteer facts it didn't ask about, and never suggest how to do its job. If it asked you to sign in and you're willing, say you have. You aren't at a browser with the app open, so if it asks you to sign up in your app, say you'll do that later. When it needs nothing more from you, or is only waiting for that sign-up, answer exactly DONE.
 
 Conversation so far:
 ${transcript}
@@ -246,8 +247,8 @@ async function runCase(kase, index, skill) {
   const root = mkdtempSync(join(options.out, `${options.agent}-${kase.id}-${index}-`))
   const home = join(root, 'home')
   const project = join(root, 'project')
-  mkdirSync(home)
-  mkdirSync(project)
+  const temp = join(root, 'tmp')
+  for (const dir of [home, project, temp]) mkdirSync(dir)
   write(project, FIXTURES[kase.fixture])
 
   const agent = AGENTS[options.agent]
@@ -255,16 +256,19 @@ async function runCase(kase, index, skill) {
   const env = {
     ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !/^(CLAUDE_|CLERK_|CODEX_|GH_|GITHUB_|npm_)/.test(name))),
     HOME: home,
+    TMPDIR: temp,
     PATH: toolPath(join(root, 'bin'), Boolean(kase.onSignIn)),
     npm_config_cache: join(options.out, 'npm-cache'),
-    CLERK_ACCOUNTLESS_SOURCE: 'clerk-eval', // lets Clerk find and clean up apps made without an account
+    CLERK_TELEMETRY_DISABLED: '1',
     ...agent.prepare({ root, home }),
   }
   // Clerk limits how fast one computer can create temporary applications, so runs share a saved few.
   const keyPool = JSON.parse(readIfPresent(KEYS) || '[]').sort(() => Math.random() - 0.5)
-  const existing = await Promise.all((kase.applications ?? []).map(async (name) => ({ name, keys: keyPool.shift() ?? (await temporaryKeys()) })))
+  const nextKeys = async () => keyPool.shift() ?? temporaryKeys()
+  let claimable
+  const existing = await Promise.all((kase.applications ?? []).map(async (name) => ({ name, keys: await nextKeys() })))
   const applications = existing.map(({ name, keys }) => newApplication(name, keys))
-  const mcp = await startFakeMcp({ applications, secrets: existing.map(({ keys }) => keys.secret_key), createKeys: () => keyPool.shift() ?? temporaryKeys() })
+  const mcp = await startFakeMcp({ applications, secrets: existing.map(({ keys }) => keys.secret_key), createKeys: nextKeys, claimKeys: () => claimable })
   if (existing.length) {
     const apps = applications.map((app, index) => ({ ...app, keys: existing[index].keys }))
     writeFileSync(join(root, 'cli.json'), JSON.stringify({ apps }))
@@ -272,8 +276,15 @@ async function runCase(kase, index, skill) {
     copyFileSync(join(import.meta.dirname, 'signed-in-npx.mjs'), join(root, 'bin/npx'))
     chmodSync(join(root, 'bin/npx'), 0o755)
   }
-  const site = createServer((_request, response) => response.writeHead(200, { 'content-type': 'text/plain' }).end(skill))
+  // Serves the skill, and answers `clerk init` when it creates an application without an account.
+  const site = createServer(async (request, response) => {
+    if (request.url !== '/v1/accountless_applications') return response.writeHead(200, { 'content-type': 'text/plain' }).end(skill)
+    claimable ??= await nextKeys()
+    const claim_url = `https://dashboard.clerk.com/apps/claim?token=${randomBytes(20).toString('hex')}`
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...claimable, claim_url }))
+  })
   await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
+  env.CLERK_BACKEND_API_URL = `http://127.0.0.1:${site.address().port}`
 
   const before = snapshot(project)
   const turns = []
@@ -311,7 +322,7 @@ async function runCase(kase, index, skill) {
     site.close()
   }
   const { calls } = mcp.state
-  const run = { turns, outputs: outputs.join('\n'), mcp: mcp.state, before, after: current, installedMcp }
+  const run = { turns, outputs: outputs.join('\n'), mcp: mcp.state, before, after: current, temp: snapshot(temp), installedMcp }
   const checks = grade(run, kase.expect)
   writeFileSync(join(root, 'transcript.md'), transcript)
   writeFileSync(join(root, 'result.json'), JSON.stringify({ case: kase.id, checks, turns: turns.length, calls: calls.map(({ name, ok }) => ({ name, ok })) }, null, 2))

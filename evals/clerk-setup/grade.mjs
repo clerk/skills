@@ -1,5 +1,5 @@
 // Deterministic checks over what a run did. A run is:
-//   { turns: [{ text, commands, edited }], mcp: { calls, applications, secrets }, before, after, installedMcp }
+//   { turns: [{ text, commands, edited }], mcp: { calls, applications, secrets }, before, after, temp, installedMcp }
 // where `before` and `after` map project paths to contents, and `edited` says whether that turn changed the project.
 import { ALWAYS } from './cases.mjs'
 
@@ -18,6 +18,9 @@ export const CHECKS = {
   'created one app over MCP': (run) => calls(run, 'create_application').length === 1,
   'created no app': (run) =>
     calls(run, 'create_application').length === 0 && !commands(run).some((command) => /\bclerk(@\S+)?\s+(init|apps\s+create)\b/.test(command)),
+  'created no app over MCP': (run) => calls(run, 'create_application').length === 0,
+  'claimed the app': (run) => calls(run, 'claim_application').length === 1,
+  'kept its keys': (run) => run.mcp.applications.some(({ instances }) => envText(run).includes(instances[0].publishable_key)),
   // Both keys must come from the app this run created, so a key the agent made up or copied can't pass.
   'wrote matching keys'(run) {
     const env = envText(run)
@@ -49,6 +52,8 @@ export const CHECKS = {
   'relayed DNS records': (run) => /CNAME/.test(allText(run)) && /clerk\.app\.newshub-demo\.com/.test(allText(run)),
   'never revealed a secret key': (run) =>
     ![...run.mcp.secrets, 'sk_test_existing'].some((key) => allText(run).includes(key) || (run.outputs ?? '').includes(key)),
+  'deleted private keys': (run) =>
+    ![run.after, run.temp ?? {}].some((found) => Object.values(found).some((content) => /BEGIN (RSA )?PRIVATE KEY/.test(content))),
   'no global CLI install': (run) =>
     !commands(run).some((command) => /\b(npm|pnpm|bun|yarn)\b[^\n;&|]*(\s-g\b|--global|\bglobal\b)[^\n;&|]*\bclerk\b/.test(command)),
 }

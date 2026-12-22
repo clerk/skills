@@ -108,7 +108,7 @@ export function parseRecipientKey(value) {
   return createPublicKey({ key: der, format: 'der', type: 'spki' })
 }
 
-export async function startFakeMcp({ applications = [], secrets = [], createKeys = fakeKeys } = {}) {
+export async function startFakeMcp({ applications = [], secrets = [], createKeys = fakeKeys, claimKeys = fakeKeys } = {}) {
   const state = { applications: [...applications], calls: [], secrets: [...secrets] }
 
   const encryptSecret = (secret, recipientKey) => {
@@ -141,7 +141,7 @@ export async function startFakeMcp({ applications = [], secrets = [], createKeys
     },
     claim_application({ name, confirm }) {
       if (confirm !== true) throw new Error('confirm must be true')
-      const app = newApplication(name)
+      const app = newApplication(name, claimKeys())
       state.applications.push(app)
       return app
     },
