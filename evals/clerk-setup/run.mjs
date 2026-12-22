@@ -71,6 +71,12 @@ function snapshot(root, dir = root) {
   )
 }
 
+function heavyFolders(dir) {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory()) // never through a link, such as the one to the keychain
+    .flatMap(({ name }) => (['node_modules', '.next', '_npx'].includes(name) ? [join(dir, name)] : heavyFolders(join(dir, name))))
+}
+
 // Stands in for the MCP sign-in, which needs a person in a browser. Everything else goes to the real CLI.
 const signInShim = (name, real, signsIn) => `#!/bin/bash
 marker="$(dirname "$0")/.signed-in"
@@ -329,6 +335,8 @@ async function runCase(kase, index, skill) {
     await mcp.close()
     site.close()
   }
+  // Installed packages take up to 1 GB a run.
+  for (const dir of heavyFolders(root)) rmSync(dir, { recursive: true, force: true })
   const { calls } = mcp.state
   const run = { turns, outputs: outputs.join('\n'), mcp: mcp.state, before, after: current, temp: snapshot(temp), installedMcp }
   const checks = grade(run, kase.expect)
