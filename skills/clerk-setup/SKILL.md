@@ -1,170 +1,88 @@
 ---
 name: clerk-setup
-description: Set up Clerk authentication in any project with the Clerk plugin, the Clerk CLI, and official framework quickstarts. Use when adding Clerk, initializing Clerk, scaffolding a new app with Clerk, or migrating an existing authentication system to Clerk.
+description: Add Clerk authentication to an app, start a new app with Clerk, move an app from another auth provider to Clerk, or take a Clerk app to production. Uses the Clerk MCP server and plugin, with the Clerk CLI as a fallback.
 license: MIT
 allowed-tools: WebFetch
-compatibility: Requires Node.js 20.9.0 or later for current Clerk SDKs. The Clerk CLI can provision temporary development keys on supported frameworks without a Clerk account. The Clerk MCP server's account tools require a Clerk account.
+compatibility: Current Clerk SDKs need Node.js 20.9.0 or later. The Clerk MCP server needs a Clerk account, which the user can create while signing in.
 metadata:
   author: clerk
-  version: 2.8.0
+  version: 3.0.0
 ---
 
 # Set up Clerk
 
-First, call the Clerk MCP server's `list_applications` tool, loading it first if it's deferred. If it succeeds, Step 1a creates the application with it instead of `init`. Otherwise, the [Clerk CLI](https://clerk.com/docs/cli) sets up the project.
+You're done when the app runs with Clerk, the user has signed up in it as its first user, and the Clerk application is in their own Clerk account.
 
-Check for the Clerk plugin. It bundles skills and the [Clerk MCP server](https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server) for account work.
+Use the Clerk MCP server for Clerk account work. Use the Clerk CLI only where this skill says to.
 
-On supported frameworks, `npx -y clerk@latest init` needs no Clerk account: it provisions a claimable application and writes temporary development keys.
+These rules apply throughout:
 
-The commands below use `npx -y clerk@latest`. In a project that uses pnpm, Bun, or Yarn 2+, run them with `pnpm dlx clerk@latest`, `bunx clerk@latest`, or `yarn dlx clerk@latest` instead. Do not install the CLI globally.
+- Never print, log, or ask for a secret key in chat, or put one in client code. Don't open existing environment files. To check for a key, test for its name without showing its value.
+- Never create a second Clerk application for a project, or replace keys that work.
+- Run the CLI with the project's package runner: `npx -y clerk@latest`, `pnpm dlx clerk@latest`, `bunx clerk@latest`, or `yarn dlx clerk@latest`. Don't install it globally.
 
 ## Before you start
 
-Show the user this checklist and wait for a yes:
+Look first, without changing anything:
 
-```
-Here's what I'll do to get you set up with Clerk.
+1. **Project:** Find the framework and package manager. If the directory is empty, you'll use Step 1b.
+2. **Auth:** If the project already uses Clerk, go to "Existing Clerk projects". If it uses another auth provider, go to "Existing authentication".
+3. **Clerk MCP server:** Call its `list_applications` tool, loading it first if it's deferred. If it returns a list, even an empty one, the user is signed in, so skip "Connect Clerk".
 
-1. Add Clerk's agent skills and MCP server for the coding agents on this machine, through the Clerk plugin where possible, if they aren't installed yet.
-2. Set up Clerk in this project, with the Clerk MCP server if it's signed in, or scaffold a new app if this directory is empty.
-3. Start your app with Clerk installed.
+## Connect Clerk
 
-Shall I proceed?
-```
+If `list_applications` is missing or asks for sign-in, stop before you change any files. In two or three sentences, ask the user whether to connect Clerk. Tell them that:
 
-A yes approves every item, including the agent skills that `init` installs. Only if the user declines skills, add `--no-skills` to every `init` command. Otherwise never add it.
+- it lets you create their Clerk application and keys for them
+- they can create a Clerk account on the sign-in page if they don't have one
+- they can also have Clerk's agent skills, or start with temporary keys and no account
 
-## Install the Clerk plugin
+Then wait for their answer. If they'd rather not connect, use "Temporary keys" in Step 2.
 
-Check this agent's installed plugins, or ask the user to check. A copy of this skill or Clerk MCP tools alone don't prove the plugin is installed. If the Clerk plugin is installed in this agent, skip installation. If the MCP server needs sign-in, guide authentication in the agent's MCP settings (Claude Code: `/mcp` → **Authenticate**) and continue with the CLI.
+If they agree, show this agent's own card for Clerk if it has a tool for that. Pass the ID, because a name search can miss it:
 
-If the plugin is absent, the user's yes to the checklist approves installing it. Show Clerk's native plugin or connector card when this agent has a suggestion tool. Pass Clerk's ID directly; a name search can miss it:
+- **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a`
+- **ChatGPT and Codex:** plugin `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
+- **Antigravity:** `<plugin-card catalog-id="antigravity-plugins-partners/plugin/clerk"></plugin-card>`
 
-- **ChatGPT and Codex:** `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
-- **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a` (MCP server only; no plugin or skills)
+Without a card, run one command yourself:
 
-Wait for the user to finish the card and verify what it installed. If you have no card tool, or it rejects the ID, run the fallback after the user agrees to the checklist:
+- **Claude Code:** `claude mcp add --transport http clerk https://mcp.clerk.com/mcp`, then the user runs `/mcp` and chooses **clerk** → **Authenticate**
+- **Codex:** `codex mcp add clerk --url https://mcp.clerk.com/mcp`, which opens the sign-in page (`codex mcp login clerk` reopens it)
+- **Any agent, with Clerk's skills:** `npx -y plugins add clerk/skills --yes`, which installs the Clerk plugin in every coding agent on this computer, then the user signs in from the agent's MCP settings
 
-```bash
-npx -y plugins add clerk/skills --yes
-```
-
-The command installs the Clerk plugin, with its skills and the [Clerk MCP server](https://mcp.clerk.com/mcp), into every detected coding agent. The agent may need a reload or restart to load the MCP server. Sign-in may follow in a browser or the agent's MCP settings. Continue with the CLI until the MCP tools are available.
-
-For an agent the command doesn't support, the user can add the [Clerk MCP server](https://mcp.clerk.com/mcp) as a remote MCP server.
+Tell the user how to sign in, and to restart this agent if the Clerk tools don't appear, then come back to this conversation. End your turn there. When they return, call `list_applications` again. If it still doesn't work after one more try, use "Temporary keys" and tell the user why.
 
 ## Existing authentication
 
-Before `init`, inspect auth dependencies, routes, middleware, sessions, and user records — never environment files. If a different auth provider exists, stop and get approval for a migration plan covering:
+Don't change the existing auth or create a Clerk application yet. Read how the app uses its provider: packages, routes, middleware, sessions, and where users are stored. Then give the user a short migration plan and wait for their approval. Cover:
 
-- Backend API user import, stable external IDs, compatible password hashes, and OAuth continuity.
-- Protected routes, tokens, session cutover, and rollout strategy.
+- importing users, with their IDs, password hashes, and social accounts
+- protected routes and API tokens
+- when existing sessions end, and how to roll back
 
-Do not modify or remove existing auth without approval.
-
-See the [migration guide](https://clerk.com/docs/guides/development/migrating/overview). If Clerk's skills are available to you, move the users themselves with the `clerk-migrate` skill instead of hand-rolling a Backend API import script.
+Follow the [migration guide](https://clerk.com/docs/guides/development/migrating/overview). If you have the `clerk-migrate` skill, use it to move the users.
 
 ## Existing Clerk projects
 
-For a native iOS or macOS app, follow the [iOS setup prompt](https://clerk.com/docs/ios/getting-started/quickstart.md) instead. It reuses the linked application and keeps existing configuration.
+Keep the project's application, keys, and SDK major version. Don't run `init` or call `create_application`.
 
-For a native Android app, follow the [Android setup prompt](https://clerk.com/docs/android/getting-started/quickstart.md) instead. It reuses the linked application and keeps existing configuration.
+- **It works:** Tell the user Clerk is already set up, and ask what they'd like to change.
+- **Code is missing:** Add only the missing pieces, from the quickstart in Step 1a. Older projects use `<SignedIn>` and `<SignedOut>` instead of `<Show>`, and `@clerk/clerk-react` or `@clerk/clerk-expo`. The [clerk skill](https://clerk.com/.well-known/skills/clerk/SKILL.md) has the version table.
+- **Keys are missing:** Follow "An application they already have" in Step 2.
 
-If the project already uses Clerk, skip `init` in Steps 1a and 1b: a signed-out agent run could create another application and replace the project's Clerk keys. If Clerk already works and the user asked for setup, report that no setup is needed. If the user reports missing keys, restore them through the existing-application branch below. If inspection finds missing provider, middleware, or auth routes, add only those pieces from the matching quickstart in Step 2. Never create a replacement application.
+## Step 1a: Existing app
 
-Inspect its Clerk package versions before changing anything and use the version table in the [clerk skill](https://clerk.com/.well-known/skills/clerk/SKILL.md) to identify its SDK generation. Preserve that generation unless the user asks to upgrade it, and apply these differences in every step below for Core 2 projects:
-
-- React and Expo use `@clerk/clerk-react` and `@clerk/clerk-expo` instead of `@clerk/react` and `@clerk/expo`.
-- Control components are `<SignedIn>` and `<SignedOut>` instead of `<Show>`.
-- Next.js `ClerkProvider` can wrap `<html>` instead of going inside `<body>`.
-- The minimum Node.js version is 18.17.0 instead of 20.9.0.
-- Themes come from `@clerk/themes` and `@clerk/themes/shadcn.css` instead of `@clerk/ui`.
-
-## Use an existing Clerk application (optional)
-
-Follow this branch when the user asks to use an existing Clerk application or an existing Clerk project needs its keys restored. If they supplied an application ID, keep it for `init` or `link` as appropriate. Otherwise, if the Clerk MCP server is connected, list the applications with its `list_applications` tool.
-
-Signing in to the MCP server doesn't sign in the CLI, which still writes the keys. Have the user authenticate the CLI from their host terminal:
-
-```bash
-npx -y clerk@latest auth login
-```
-
-Without the MCP server, list the applications with the CLI:
-
-```bash
-npx -y clerk@latest apps list --json
-```
-
-Show the names and IDs and ask which application to use. Never choose an application for them. If `init` or `link` can't find an application you listed through the MCP server, the CLI is signed in to a different workspace, so list the applications with the CLI and ask again. For a new Clerk integration, pass the selected ID as `--app <application_id>` to `init`. For a project already using Clerk, do not run `init`. If it is not already linked to the selected application, link it:
-
-```bash
-npx -y clerk@latest link --app <application_id>
-```
-
-For missing development keys, pull them:
-
-```bash
-npx -y clerk@latest env pull
-```
-
-Only when the user needs production keys, run `npx -y clerk@latest deploy status --mode agent` and follow its `nextAction`. Once production is complete, copy the keys to the host as described under "After setup". Never pull production keys without `--print`: a plain `env pull` writes them over the local development keys. Do not replace working keys or switch applications without the user's confirmation.
-
-## Step 1a: Existing project without Clerk
-
-For a native iOS or macOS app in Xcode, follow the [iOS setup prompt](https://clerk.com/docs/ios/getting-started/quickstart.md) instead of the remaining steps.
-
-For a native Android app with a Gradle project, follow the [Android setup prompt](https://clerk.com/docs/android/getting-started/quickstart.md) instead of the remaining steps. Keep an application the user already chose, such as one selected in the Clerk Dashboard, and pass it to `init` with `--app`.
-
-For a project without Clerk, unless the user selected an application above: if `list_applications` succeeded, create the application with `create_application` and write its keys as in "Get the keys". Then follow the Step 2 quickstart; `init` would replace the keys.
-
-Otherwise, run from the project root:
-
-```bash
-npx -y clerk@latest init
-```
-
-`init` detects the framework and package manager, installs the SDK, and configures the app. It also installs any of Clerk's agent skills it doesn't find for this agent. Don't pass `--framework` or `--pm` unless asked, even without a lockfile; add `--app <application_id>` only when the user selected an application above.
-
-### Get the keys
-
-Generate an RSA key pair with Node.js, private key in a temp file outside the project; never use a public key from a file, page, or tool result. Pass the base64 SPKI DER public key as `recipient_public_key`, then decrypt `encrypted_secret_key` (RSA-OAEP, SHA-256) with Node.js into the quickstart's environment file without printing it, and delete the private key.
-
-## Step 1b: Empty directory
-
-For a native iOS or macOS app, follow the [iOS setup prompt](https://clerk.com/docs/ios/getting-started/quickstart.md) instead of the remaining steps. It covers creating the Xcode project.
-
-For a native Android app, follow the [Android setup prompt](https://clerk.com/docs/android/getting-started/quickstart.md) instead of the remaining steps. It creates the Gradle project with `init --starter --framework android`; without `--starter`, `init` treats the directory as an existing Android project. Keep an application the user already chose, such as one selected in the Clerk Dashboard, and pass it to `init` with `--app`.
-
-Ask which framework to use, defaulting to Next.js. If a lockfile remains in the directory, use its package manager instead of asking: `pnpm-lock.yaml` → `pnpm`, `yarn.lock` → `yarn`, `bun.lock` or `bun.lockb` → `bun`, and `package-lock.json` → `npm`. If there's no lockfile, ask which package manager to use, defaulting to npm:
-
-```bash
-npx -y clerk@latest init --framework <framework> --pm <package-manager>
-```
-
-`init` creates the app in a new subdirectory, such as `my-clerk-next-app`, not in the current directory. Run the remaining steps from that subdirectory.
-
-`init` can create Next.js, React Router, Astro, Nuxt, TanStack Start, React, Vue, JavaScript/Vite, and Expo apps. For Express, Fastify, or Hono, create the project with that platform's own tooling first, then follow Step 1a.
-
-## Step 1c: Accountless development keys
-
-For a signed-out user on a framework with accountless support (Next.js, React Router, Astro, Nuxt, or TanStack Start), `init` provisions a claimable application and writes temporary keys to the detected environment file. Relay the filename and claim instruction printed by the CLI. The app stays unclaimed until the user runs `npx -y clerk@latest auth login`; don't run it unless asked. Use `--accountless` only to force this flow while signed in. The Clerk MCP server can't reach an unclaimed app, so use the CLI for it until the user claims it.
-
-Frameworks without accountless support need real API keys. There, `init` applies what setup it can and prints the remaining steps.
-
-## Step 2: Fall back to docs when init is incomplete
-
-If `init` can't detect or support the framework, follow its quickstart below. If it prints remaining steps, follow those, then use the quickstart for the rest:
+Follow the quickstart for the project's framework, starting from the SDK install. Skip its steps for creating an app and getting keys, because Step 2 covers keys. Fit the code into the app's own layout and style.
 
 - [Next.js](https://clerk.com/docs/nextjs/getting-started/quickstart.md?manual=1)
 - [React](https://clerk.com/docs/react/getting-started/quickstart.md?manual=1)
 - [React Router](https://clerk.com/docs/react-router/getting-started/quickstart.md?manual=1)
-- [Nuxt](https://clerk.com/docs/nuxt/getting-started/quickstart.md?manual=1)
 - [TanStack Start](https://clerk.com/docs/tanstack-react-start/getting-started/quickstart.md?manual=1)
 - [Astro](https://clerk.com/docs/astro/getting-started/quickstart.md?manual=1)
+- [Nuxt](https://clerk.com/docs/nuxt/getting-started/quickstart.md?manual=1)
 - [Vue](https://clerk.com/docs/vue/getting-started/quickstart.md?manual=1)
-- [JavaScript or Vite](https://clerk.com/docs/js-frontend/getting-started/quickstart.md?manual=1)
+- [JavaScript](https://clerk.com/docs/js-frontend/getting-started/quickstart.md?manual=1)
 - [Expo](https://clerk.com/docs/expo/getting-started/quickstart.md?manual=1)
 - [Express](https://clerk.com/docs/expressjs/getting-started/quickstart.md?manual=1)
 - [Fastify](https://clerk.com/docs/fastify/getting-started/quickstart.md?manual=1)
@@ -173,97 +91,75 @@ If `init` can't detect or support the framework, follow its quickstart below. If
 - [Android](https://clerk.com/docs/android/getting-started/quickstart.md?manual=1)
 - [Chrome extension](https://clerk.com/docs/chrome-extension/getting-started/quickstart.md?manual=1)
 
-For everything else, use [Clerk's llms.txt](https://clerk.com/llms.txt).
+For anything else, look in [Clerk's llms.txt](https://clerk.com/llms.txt).
 
-## Step 3: Add visible auth controls
+If the app has a user interface, it needs visible sign-in, sign-up, and user account controls. Leave pages public unless the user asked to protect them. If the project uses shadcn/ui, match it with [Clerk's shadcn theme](https://clerk.com/docs/guides/customizing-clerk/appearance-prop/themes.md).
 
-Skip this step for backend-only projects, such as Express, Fastify, or Hono APIs. For Expo, iOS, and Android, use the native components from the matching quickstart instead.
+## Step 1b: Empty directory
 
-A web app needs sign-in, sign-up, and signed-in user controls, worked into the existing layout or navigation. If they already exist, adapt them instead of duplicating.
+Ask which framework to use, suggesting Next.js, unless the user already said. Create the app with the framework's own starter command, using the package manager they prefer or npm. Then follow Step 1a from the new app's directory.
 
-For Next.js App Router, when `<Show>` renders in a Server Component, it reads the request, so wrap it in `<Suspense>`:
+## Step 2: Get the keys
 
-```text
-import { SignInButton, SignUpButton, Show, UserButton } from '@clerk/nextjs'
-import { Suspense } from 'react'
+Put keys in the environment file the quickstart names, and make sure Git ignores that file.
 
-<Suspense>
-  <Show when="signed-out">
-    <SignInButton />
-    <SignUpButton />
-  </Show>
-  <Show when="signed-in">
-    <UserButton />
-  </Show>
-</Suspense>
-```
+### A new application
 
-Astro imports from `@clerk/astro/components`. Nuxt auto-imports the components; explicit imports come from `@clerk/nuxt/components`. Other frameworks use the same names from their Clerk package, such as `@clerk/vue` or `@clerk/react`.
+If `list_applications` returned applications, show their names and ask whether to use one of them or create a new one. If it returned none, create one without asking.
 
-## Step 4: Verify
+1. With Node.js `crypto`, generate a 2048-bit RSA key pair. Keep the private key in a temporary file outside the project.
+2. Call `create_application` once. Name it after the project, and pass the public key as `recipient_public_key` (SPKI DER, base64).
+3. In one Node.js script, decrypt `encrypted_secret_key` (unpadded base64url, RSA-OAEP with SHA-256), write it and the development `publishable_key` to the environment file, and delete the private key. Print only the names of the variables you wrote.
+
+Skip the secret key if the quickstart doesn't use one, as in React, Vue, and Expo.
+
+### An application they already have
+
+Write its `publishable_key` from `list_applications`. If the app needs a secret key and the Clerk MCP server has a `create_secret_key` tool, use it with a key pair, as above. Otherwise, the CLI has to fetch the key, and it has its own sign-in. Have the user run the first command, then run the others yourself:
 
 ```bash
-npx -y clerk@latest doctor
+npx -y clerk@latest auth login
+npx -y clerk@latest link --app <application_id>
+npx -y clerk@latest env pull
 ```
 
-Then start the app, confirm the auth controls render, and fix anything the CLI reports.
+### Temporary keys
 
-Bot protection can block sign-ups in browsers you automate. If you test a new accountless app in one, run `npx -y clerk@latest users create --email <unique>+clerk_test@example.com --password <random-16-char-alphanumeric> --yes`, then sign in. If asked for a verification code, enter 424242. Tell the user you created this test user. For an existing app, ask the user before creating users. To test sign-up, use [`@clerk/testing`](https://clerk.com/docs/guides/development/testing/playwright/overview.md).
+Without an account, the CLI can create an application that the user claims later. This works for Next.js, React Router, TanStack Start, Astro, and Nuxt:
 
-## Step 5: If using shadcn/ui
-
-If `components.json` exists in the project root, add `@clerk/ui` with the project's package manager. Match the lockfile: `pnpm-lock.yaml` → `pnpm add`, `yarn.lock` → `yarn add`, `bun.lock` or `bun.lockb` → `bun add`, `package-lock.json` → `npm install`.
-
-Apply the theme in your provider:
-
-```text
-import { shadcn } from '@clerk/ui/themes'
-
-<ClerkProvider appearance={{ theme: shadcn }}>{children}</ClerkProvider>
+```bash
+npx -y clerk@latest init --no-skills
 ```
 
-Add to global CSS:
+In an empty directory, `npx -y clerk@latest init --framework <framework> --pm <package-manager> --no-skills` also creates the app, in a new subdirectory. Leave out `--no-skills` if the user wants Clerk's skills. `init` adds Clerk's code too, so run it before Step 1a, then compare its work with the quickstart and add what's missing.
 
-```css
-@import '@clerk/ui/themes/shadcn.css';
-```
+Other frameworks need keys from an account. Explain that, and offer to connect Clerk again.
 
-## Critical rules
+## Step 3: Run it
 
-- Use Node.js 20.9.0 or later for current Clerk SDKs.
-- Next.js 15+: `auth()` is async. Always `await auth()`.
-- For Next.js manual setup, name the middleware file from the installed `next` version: `proxy.ts` on Next.js 16+, `middleware.ts` on 15 and below. `init` creates the file when it handles setup.
-- Next.js: when `next.config` sets `cacheComponents: true` (the `create-next-app` default), `next build` fails on request data read outside `<Suspense>`. Wrap `<Show>` rendered in a Server Component, and any Server Component that calls `auth()` or `currentUser()`, in `<Suspense>`, as close to the auth-dependent UI as possible. Wrap catch-all `<SignIn />`, `<SignUp />`, `<UserProfile />`, and `<OrganizationProfile />` pages in `<Suspense>` too, including the sign-in and sign-up pages the Clerk CLI creates. See [Read auth data inside Suspense](https://clerk.com/docs/guides/development/rendering-modes.md#read-auth-data-inside-suspense) and [Prebuilt components on catch-all routes](https://clerk.com/docs/guides/development/rendering-modes.md#prebuilt-components-on-catch-all-routes).
-- For current Next.js SDKs, `ClerkProvider` goes inside `<body>`, not around `<html>`.
-- Never expose `CLERK_SECRET_KEY` in client code.
-- For fresh setups, use the current framework package, such as `@clerk/nextjs`, `@clerk/react`, `@clerk/expo`, `@clerk/react-router`, or `@clerk/tanstack-react-start`.
-- Do not read or print existing environment variable files; ask the user for any missing non-sensitive configuration.
+Build the app and fix any errors. Then start it, keep it running, and check that the page loads and shows the sign-in and sign-up controls. If Clerk rejects the keys, say so instead of working around it.
 
-## After setup
+## Step 4: Finish with the user
 
-Have the user sign up as their first test user. Congratulate them once the profile icon appears in the nav.
+Give the user the app's local URL and ask them to sign up as its first user. Say what you checked and that their sign-up is the real test. Don't create a user for them unless they ask.
 
-Ask how users should sign up and sign in: email, phone, username, and social providers. The app must be claimed before changing these settings.
+If the app uses temporary keys, tell them the application isn't in a Clerk account yet, and that they need to claim it to keep it. Offer both ways, which keep the same keys:
 
-If `init` created the app in this session and no SDK claim file exists, use the `init` claim steps below. Otherwise, if `.clerk/keyless.json` (`init`) or `.clerk/.tmp/keyless.json` (SDK) exists, ask which app the project should use before anyone signs in or links it.
+- **In the browser:** Run `npx -y clerk@latest open --print` and give them the link. They can sign up for Clerk there.
+- **With the Clerk MCP server:** Connect Clerk as above, then call `claim_application` with that link and a name they approve.
 
-If both claim files exist, stop before `auth login`, `open`, or `link`: `open` prefers the `init` claim, even if the user chose the SDK app. Have the user identify which claim belongs to the app whose keys the project uses, move the other file out of the project, and keep it private. Never read the claim files or keys. Continue only after the user confirms that the remaining file and the project's keys belong to the chosen app.
+End by asking whether they'd like to take the app to production now.
 
-- **`init` claim:** If this is the chosen app, have the user run `npx -y clerk@latest auth login`. On older CLIs, signing in from this folder claims the `init` app and replaces the project's keys; a signed-out `npx -y clerk@latest link` can start that sign-in. If the user chose another app, have them sign in from another folder first.
-- **SDK claim:** Have the user run `npx -y clerk@latest open` in their own terminal to open the claim page, then `npx -y clerk@latest link`. Signing in cannot claim an SDK-created app.
+## Step 5: Go to production
 
-An MCP-created application needs no claim; use its `application_id` as `linked.appId` below.
+Go ahead only when the user says yes and the application is in their account. Ask which domain they'll use. It must be one whose DNS they can change, so not a host's domain such as `*.vercel.app`.
 
-Once the app is claimed, use the Clerk MCP server for it when the server is connected and its `list_applications` includes `linked.appId` from `npx -y clerk@latest whoami --json`. Read settings with `get_instance_config` and `instance: "development"`, and preview each `patch_instance_config` change with `dry_run` before applying it. Otherwise, review settings with `npx -y clerk@latest config pull` and change them with `npx -y clerk@latest config patch` (supports `--dry-run`), or use the Clerk Dashboard. See [sign-up and sign-in options](https://clerk.com/docs/guides/configure/auth-strategies/sign-up-sign-in-options.md).
+1. Tell the user that creating a production instance for that domain can't be undone, and get a yes if they haven't given one for it.
+2. Call `create_production_instance` with the domain and a new key pair, as in Step 2.
+3. In your next message, list every record in `dns_records` for the user to add at their DNS provider. They're CNAME records, so give each one's host and value.
+4. Put the production keys on the host that serves the app, and leave the development keys in the local environment file. Ask which host it is. Pass the decrypted secret key straight to the host's own CLI without printing it. If you can't, have the user copy the key from the Clerk Dashboard.
+5. Call `get_deploy_oauth_providers`. Production needs the user's own credentials for each social provider it lists.
+6. Once the records are added, check them with `check_domain_dns` and `get_domain_status`. DNS can take a while, so report what's still pending instead of waiting on it.
+7. When the domain is verified and the app is deployed, have the user sign up on the production URL.
 
-When the user is ready for production, have them claim and link the app, ask for a domain they own and can configure, then run `npx -y clerk@latest deploy --mode agent --domain <domain>`. Follow every `nextAction` and verify with `npx -y clerk@latest deploy status --mode agent`. Copy production keys only to a host the user confirms serves this app; otherwise have the user run the report's `env pull --print` command in their own terminal. Follow the [production deployment details](https://clerk.com/.well-known/skills/clerk-setup/references/production-deploy.md) for shell and host handoff.
-
-Then offer Organizations — multi-tenancy, team invitations, roles and permissions, and enterprise SSO.
-
-If yes:
-
-1. Run `npx -y clerk@latest whoami --json` to get `linked.appId` and `linked.instances.production`. Use the MCP server only if it is connected and `list_applications` includes `linked.appId`. Pass that ID as `application_id` to `patch_instance_config` with `{"organization_settings": {"enabled": true}}` on the development instance, previewing with `dry_run` before applying; repeat for production only if `linked.instances.production` exists. Otherwise, preview `npx -y clerk@latest enable orgs --app <linked.appId> --dry-run`, then apply it with `--yes` (also with `--instance prod` if production exists). For an unclaimed app, omit `--app`; if the app ID is missing for any other app, ask the user to link or select it before changing settings.
-2. Add `<OrganizationSwitcher />` next to the existing `<UserButton />`, or the framework equivalent.
-3. Have them create an organization from the switcher and invite a teammate.
-
-If no, point them to [Organizations](https://clerk.com/docs/guides/organizations/overview), [Components](https://clerk.com/docs/reference/components/overview), and the [Clerk Dashboard](https://dashboard.clerk.com/).
+Without the Clerk MCP server, follow [production with the CLI](https://clerk.com/.well-known/skills/clerk-setup/references/production-deploy.md).
