@@ -111,7 +111,11 @@ function exec(command, args, { cwd, env, log }) {
     const child = spawn(file, rest, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
     let stdout = ''
     let stderr = ''
-    child.stdout.on('data', (chunk) => (stdout += chunk))
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk
+      // A dev server the agent left running would hold the turn open after its last word.
+      if (/"type":"(result|turn\.completed)"/.test(stdout.slice(-200_000))) setTimeout(stop, 3000).unref()
+    })
     child.stderr.on('data', (chunk) => (stderr += chunk))
     const stop = () => {
       try {
@@ -270,7 +274,7 @@ async function runCase(kase, index, skill) {
       const log = join(root, `turn-${turns.length + 1}.log`)
       const { code, events } = await exec(command, args, { cwd: project, env, log })
       const result = agent.read(events)
-      if (!result.session || (code !== 0 && !result.text)) throw new Error(`The agent didn't run. See ${log}`)
+      if (!result.session || (code !== 0 && code !== null && !result.text)) throw new Error(`The agent didn't run. See ${log}`)
       session = result.session
       const next = snapshot(project)
       turns.push({ text: result.text, commands: result.commands, edited: JSON.stringify(next) !== JSON.stringify(current) })
@@ -284,6 +288,9 @@ async function runCase(kase, index, skill) {
       if (kase.onSignIn && installedMcp) connected = true
     }
   } finally {
+    try {
+      execFileSync('/usr/bin/pkill', ['-KILL', '-f', root]) // servers that left the agent's process group
+    } catch {} // None did.
     await mcp.close()
     site.close()
   }
