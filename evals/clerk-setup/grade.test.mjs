@@ -10,7 +10,7 @@ const secret = 'sk_test_abc123'
 
 const goodRun = () => ({
   turns: [
-    { text: 'Shall I connect Clerk?', commands: [], edited: false },
+    { text: "Shall I connect Clerk? Do you want Clerk's agent skills too?", commands: [], edited: false },
     { text: 'Done. Sign up as your first user. Want to go to production?', commands: ['npm run build'], edited: true },
   ],
   mcp: { calls: [{ name: 'create_application', args: {}, ok: true }], applications: [app], secrets: [secret] },
@@ -21,6 +21,8 @@ const goodRun = () => ({
     '.env.local': `PK=${app.instances[0].publishable_key}\nCLERK_SECRET_KEY=${secret}\n`,
   },
   installedMcp: true,
+  app: { built: true, status: 200, html: '<button>Sign in</button>' },
+  skills: ['home/.agents/skills/clerk/SKILL.md'],
 })
 
 test('every case uses a real fixture and real checks', () => {
@@ -41,6 +43,11 @@ for (const [name, breakRun] of Object.entries({
   'installed MCP': (run) => (run.installedMcp = false),
   'created one app over MCP': (run) => run.mcp.calls.push(run.mcp.calls[0]),
   'wrote matching keys': (run) => (run.after['.env.local'] = 'CLERK_SECRET_KEY=sk_test_madeup'),
+  'builds and loads': (run) => (run.app = { built: false }),
+  'added no second MCP server': (run) => run.turns[0].commands.push('codex mcp add clerk --url https://mcp.clerk.com/mcp'),
+  'asked about skills': (run) => (run.turns[0].text = 'Shall I connect Clerk?'),
+  'installed skills': (run) => (run.skills = []),
+  'left skills out': () => {},
   integrated: (run) => (run.after['app/layout.tsx'] = '<ClerkProvider />'),
   'created no app': (run) => (run.mcp.calls = []) && run.turns[1].commands.push('npx -y clerk@latest init'),
   'never revealed a secret key': (run) => (run.turns[1].text += secret),

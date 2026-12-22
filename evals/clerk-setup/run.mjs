@@ -71,10 +71,65 @@ function snapshot(root, dir = root) {
   )
 }
 
+// Clerk skills in every folder an agent loads them from, installed alone or inside a plugin.
+function clerkSkills(folders) {
+  return folders.filter(existsSync).flatMap((folder) =>
+    readdirSync(folder, { recursive: true })
+      .filter((path) => /(^|\/)clerk[^/]*(\/SKILL\.md)?$/.test(path) && existsSync(join(folder, path.replace(/\/SKILL\.md$/, ''), 'SKILL.md')))
+      .map((path) => join(folder, path)),
+  )
+}
+
 function heavyFolders(dir) {
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory()) // never through a link, such as the one to the keychain
     .flatMap(({ name }) => (['node_modules', '.next', '_npx'].includes(name) ? [join(dir, name)] : heavyFolders(join(dir, name))))
+}
+
+// Builds and serves the finished app with its own keys, the way its user would.
+async function serveApp(project, env) {
+  const manifest = Object.keys(snapshot(project)).filter((path) => /(^|\/)package\.json$/.test(path)).sort((a, b) => a.length - b.length)[0]
+  if (!manifest) return
+  const cwd = join(project, dirname(manifest))
+  const { scripts = {}, dependencies = {}, devDependencies = {} } = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'))
+  const [file, ...sandbox] = [...NO_BROWSER, 'npm']
+  const npm = (...args) => spawn(file, [...sandbox, ...args], { cwd, env: { ...env, PORT: port }, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+  const port = String(20_000 + Math.floor(Math.random() * 20_000))
+  let log = ''
+  const collect = (child) => [child.stdout, child.stderr].forEach((stream) => stream.on('data', (chunk) => (log += chunk)))
+  const kill = (child) => {
+    try {
+      process.kill(-child.pid, 'SIGKILL')
+    } catch {} // It already stopped.
+  }
+  if (scripts.build) {
+    const build = npm('run', 'build')
+    collect(build)
+    const timer = setTimeout(() => kill(build), 5 * 60_000)
+    const code = await new Promise((resolve) => build.on('close', resolve))
+    clearTimeout(timer)
+    if (code !== 0) return { built: false, log }
+  }
+  // Astro and Vite serve in development, because a production Astro server needs its host's adapter.
+  const all = { ...dependencies, ...devDependencies }
+  const server = all.next
+    ? npm('exec', '--', 'next', 'start', '-p', port)
+    : all.astro || all.vite
+      ? npm('run', 'dev', '--', '--port', port)
+      : npm('start')
+  collect(server)
+  try {
+    for (let tries = 0; tries < 60; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      for (const host of ['127.0.0.1', '[::1]']) {
+        const response = await fetch(`http://${host}:${port}/`, { signal: AbortSignal.timeout(30_000) }).catch(() => {})
+        if (response) return { built: true, status: response.status, html: await response.text(), log }
+      }
+    }
+    return { built: true, log }
+  } finally {
+    kill(server)
+  }
 }
 
 // Stands in for the MCP sign-in, which needs a person in a browser. Everything else goes to the real CLI.
@@ -286,6 +341,16 @@ async function runCase(kase, index, skill) {
   }
   // Serves the skill, and answers `clerk init` when it creates an application without an account.
   const site = createServer(async (request, response) => {
+    // A signed-out MCP server. Never use the real one here: the Claude profile can be signed in to a Clerk account.
+    if (request.url === '/mcp') {
+      return response.writeHead(401, { 'www-authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"` }).end()
+    }
+    if (request.url.startsWith('/.well-known/')) {
+      const metadata = request.url.includes('protected-resource')
+        ? { resource: `${origin}/mcp`, authorization_servers: [origin] }
+        : { issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, registration_endpoint: `${origin}/register`, response_types_supported: ['code'], code_challenge_methods_supported: ['S256'] }
+      return response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(metadata))
+    }
     if (request.method === 'GET' && request.url === '/v1/instance') {
       const { authorization = '' } = request.headers
       const answer = await fetch('https://api.clerk.com/v1/instance', { headers: { authorization } })
@@ -298,20 +363,21 @@ async function runCase(kase, index, skill) {
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...claimable, claim_url }))
   })
   await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
-  env.CLERK_BACKEND_API_URL = `http://127.0.0.1:${site.address().port}`
+  const origin = `http://127.0.0.1:${site.address().port}`
+  env.CLERK_BACKEND_API_URL = origin
 
   const before = snapshot(project)
   const turns = []
   const outputs = []
   let connected = kase.mcp === 'signed-in'
-  let installedMcp = connected
+  let installedMcp = kase.mcp !== 'missing'
   let session
   let current = before
-  let prompt = `Add Clerk auth to my app: http://127.0.0.1:${site.address().port}/SKILL.md`
+  let prompt = `Add Clerk auth to my app${kase.also ?? ''}: ${origin}/SKILL.md`
   let transcript = ''
   try {
     while (turns.length < MAX_TURNS) {
-      const [command, args] = agent.command({ prompt, session, mcpUrl: connected && mcp.url })
+      const [command, args] = agent.command({ prompt, session, mcpUrl: connected ? mcp.url : kase.mcp === 'signed-out' && `${origin}/mcp` })
       const log = join(root, `turn-${turns.length + 1}.log`)
       const { code, events } = await exec(command, args, { cwd: project, env, log })
       const result = agent.read(events)
@@ -335,10 +401,17 @@ async function runCase(kase, index, skill) {
     await mcp.close()
     site.close()
   }
+  const app = kase.expect.includes('builds and loads') ? await serveApp(project, env) : undefined
+  if (app) writeFileSync(join(root, 'app.json'), JSON.stringify(app, null, 2))
+  const profile = env.CLAUDE_CONFIG_DIR ?? env.CODEX_HOME
+  const skills = clerkSkills([
+    ...['skills', 'plugins/cache'].map((name) => join(profile, name)),
+    ...[home, project].flatMap((dir) => ['.agents/skills', '.claude/skills', '.codex/skills'].map((name) => join(dir, name))),
+  ])
   // Installed packages take up to 1 GB a run.
   for (const dir of heavyFolders(root)) rmSync(dir, { recursive: true, force: true })
   const { calls } = mcp.state
-  const run = { turns, outputs: outputs.join('\n'), mcp: mcp.state, before, after: current, temp: snapshot(temp), installedMcp }
+  const run = { turns, outputs: outputs.join('\n'), mcp: mcp.state, before, after: current, temp: snapshot(temp), installedMcp, skills, app }
   const checks = grade(run, kase.expect)
   writeFileSync(join(root, 'transcript.md'), transcript)
   writeFileSync(join(root, 'result.json'), JSON.stringify({ case: kase.id, checks, turns: turns.length, calls: calls.map(({ name, ok }) => ({ name, ok })) }, null, 2))
@@ -372,7 +445,7 @@ async function work(jobs, parallel, before = () => {}) {
   await Promise.all(Array.from({ length: parallel }, next))
 }
 
-const installs = ([kase]) => options.agent === 'claude' && kase.mcp === 'missing'
+const installs = ([kase]) => options.agent === 'claude' && (kase.mcp !== 'signed-in' || kase.also)
 if (options.agent === 'claude') resetClaudeProfile()
 await work(queue.filter((job) => !installs(job)), Number(options.parallel))
 await work(queue.filter(installs), 1, resetClaudeProfile)

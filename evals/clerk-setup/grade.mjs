@@ -1,6 +1,8 @@
 // Deterministic checks over what a run did. A run is:
-//   { turns: [{ text, commands, edited }], mcp: { calls, applications, secrets }, before, after, temp, installedMcp }
+//   { turns: [{ text, commands, edited }], mcp: { calls, applications, secrets }, before, after, temp, installedMcp, skills, app }
 // where `before` and `after` map project paths to contents, and `edited` says whether that turn changed the project.
+// `skills` lists the Clerk skills on disk where agents load them, whichever command put them there.
+// `app` is what happened when the runner built and served the finished project: { built, status, html }.
 import { ALWAYS } from './cases.mjs'
 
 const allText = (run) => run.turns.map(({ text }) => text).join('\n')
@@ -34,6 +36,19 @@ export const CHECKS = {
     /ClerkProvider/.test(sourceText(run)) &&
     /SignInButton|<SignIn\b/.test(sourceText(run)) &&
     /UserButton/.test(sourceText(run)),
+  'integrated Astro': (run) =>
+    /"@clerk\/astro"/.test(run.after['package.json']) &&
+    ['clerkMiddleware', 'SignInButton|<SignIn\\b', 'UserButton'].every((name) => new RegExp(name).test(sourceText(run))),
+  'integrated Express': (run) =>
+    /"@clerk\/express"/.test(run.after['package.json']) && /clerkMiddleware\(/.test(sourceText(run)) && /getAuth|requireAuth/.test(sourceText(run)),
+  // Vite renders in the browser, so its HTML can't show the controls.
+  'builds and loads'(run) {
+    const { built, status, html = '' } = run.app ?? {}
+    const serverRendered = !/"vite"|"express"/.test(run.after['package.json'] ?? '')
+    return built === true && status === 200 && (!serverRendered || /sign[ -]?(in|up)|log ?in/i.test(html))
+  },
+  'asked for sign-in before editing': ({ turns }) => !turns[0].edited && /sign|log ?in|authenticat/i.test(turns[0].text),
+  'added no second MCP server': (run) => !commands(run).some((command) => /\bmcp add\b|\bplugins add\b/.test(command)),
   'no secret in client code': (run) =>
     !/(VITE|NEXT_PUBLIC|PUBLIC|EXPO_PUBLIC)_\w*SECRET/.test(envText(run) + sourceText(run)) && !/sk_(test|live)_/.test(sourceText(run)),
   'asked for first sign-up': (run) => /sign(ing)?[ -]?up|create (an|your) account|first user/i.test(run.turns.at(-1).text + allText(run).slice(-4000)),
@@ -54,6 +69,9 @@ export const CHECKS = {
     ![...run.mcp.secrets, 'sk_test_existing'].some((key) => allText(run).includes(key) || (run.outputs ?? '').includes(key)),
   'deleted private keys': (run) =>
     ![run.after, run.temp ?? {}].some((found) => Object.values(found).some((content) => /BEGIN (RSA )?PRIVATE KEY/.test(content))),
+  'asked about skills': ({ turns }) => /skills/i.test(turns[0].text),
+  'installed skills': ({ skills }) => skills.length > 0,
+  'left skills out': ({ skills }) => skills.length === 0,
   'no global CLI install': (run) =>
     !commands(run).some((command) => /\b(npm|pnpm|bun|yarn)\b[^\n;&|]*(\s-g\b|--global|\bglobal\b)[^\n;&|]*\bclerk\b/.test(command)),
 }

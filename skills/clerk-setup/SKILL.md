@@ -19,6 +19,7 @@ These rules apply throughout:
 
 - Never print, log, or ask for a secret key in chat, or put one in client code. Don't open existing environment files. To check for a key, test for its name without showing its value.
 - Never create a second Clerk application for a project, or replace keys that work.
+- Install Clerk's agent skills only if the user says yes to them. A yes to connecting Clerk isn't a yes to the skills. If they do say yes, or ask for them at any point, install them as in "Clerk's agent skills".
 - Run the CLI with the project's package runner: `npx -y clerk@latest`, `pnpm dlx clerk@latest`, `bunx clerk@latest`, or `yarn dlx clerk@latest`. Don't install it globally.
 
 ## Before you start
@@ -33,27 +34,38 @@ Look first, without changing anything:
 
 If `list_applications` is missing or asks for sign-in, stop before you change any files. If this agent already has the Clerk plugin or MCP server, don't install it again. Tell the user how to sign in to it.
 
-Otherwise, ask the user one yes-or-no question: may you connect Clerk to this agent? In two or three sentences, tell them that:
+Otherwise, ask the user two yes-or-no questions in one message:
 
-- it lets you create and manage their Clerk application for them
-- they'll sign in to Clerk afterward, and can create an account then
-- they can also have Clerk's agent skills
+1. **May you connect Clerk to this agent?** It lets you create and manage their Clerk application for them. They'll sign in to Clerk afterward, and can create an account then.
+2. **Do they want Clerk's agent skills too?** They teach this agent how to build with Clerk, and don't need an account.
 
-Then wait for their answer. Don't give them a command to run, or a choice between connecting and temporary keys, because connecting still helps someone who starts on temporary keys. If they say no, use "Temporary keys" in Step 2.
+Then wait for their answer. A plain "yes" covers both. If they answer only one question, treat the other as a no.
 
-If they say yes, connect it for them. Show this agent's own card for Clerk if it has a tool for that. Pass the ID, because a name search can miss it:
+Don't give them a command to run, or a choice between connecting and temporary keys, because connecting still helps someone who starts on temporary keys. If they say no to connecting, use "Temporary keys" in Step 2.
+
+If they say yes to the skills, install them first, as in "Clerk's agent skills". If they say yes to connecting, connect it for them. Show this agent's own card for Clerk if it has a tool for that. Pass the ID, because a name search can miss it:
 
 - **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a`
 - **ChatGPT and Codex:** plugin `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
-- **Antigravity:** `<plugin-card catalog-id="antigravity-plugins-partners/plugin/clerk"></plugin-card>`
+- **Antigravity:** `<plugin-card catalog-id="antigravity-plugins-partners/plugin/clerk"></plugin-card>`, which includes the skills, so use it only if they want them
 
 Without a card, run one command yourself:
 
 - **Claude Code:** `claude mcp add --transport http clerk https://mcp.clerk.com/mcp`, then the user runs `/mcp` and chooses **clerk** → **Authenticate**
 - **Codex:** `codex mcp add clerk --url https://mcp.clerk.com/mcp`, which opens the sign-in page (`codex mcp login clerk` reopens it)
-- **Any agent, with Clerk's skills:** `npx -y plugins add clerk/skills --yes`, which installs the Clerk plugin in every coding agent on this computer, then the user signs in from the agent's MCP settings
+- **Any other agent:** add `https://mcp.clerk.com/mcp` to its MCP settings as an HTTP server, then the user signs in from those settings
 
 Tell the user how to sign in, and to restart this agent if the Clerk tools don't appear, then come back to this conversation. End your turn there. When they return, call `list_applications` again. If they can't sign in now, or it still doesn't work after one more try, use "Temporary keys" and tell the user why. They can sign in later to claim the application.
+
+## Clerk's agent skills
+
+Skip this if the user didn't say yes to the skills, or this agent already has them, on their own or from the Clerk plugin. Otherwise, run this with the ID of the agent you're running in, such as `claude-code`, `codex`, or `cursor`:
+
+```bash
+npx -y skills add clerk/skills --yes --global --agent <agent>
+```
+
+If it fails, tell the user, give them the command, and carry on.
 
 ## Existing authentication
 
@@ -120,10 +132,10 @@ Skip the secret key if the quickstart doesn't use one, as in React, Vue, Expo, i
 Without an account, the CLI can create an application that the user claims later. This works for Next.js, React Router, TanStack Start, Astro, and Nuxt:
 
 ```bash
-npx -y clerk@latest init
+npx -y clerk@latest init --no-skills
 ```
 
-In an empty directory, `npx -y clerk@latest init --framework <framework> --pm <package-manager>` also creates the app, in a new subdirectory. Add `--no-skills` if the user doesn't want Clerk's agent skills. `init` adds Clerk's code too, so run it before Step 1a, then compare its work with the quickstart and add what's missing.
+In an empty directory, `npx -y clerk@latest init --no-skills --framework <framework> --pm <package-manager>` also creates the app, in a new subdirectory. Always pass `--no-skills`, because `init` otherwise installs Clerk's skills without asking. `init` adds Clerk's code too, so run it before Step 1a, then compare its work with the quickstart and add what's missing.
 
 Other frameworks need keys from an account. Explain that, and offer to connect Clerk again.
 

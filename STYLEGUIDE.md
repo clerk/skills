@@ -11,7 +11,8 @@ The prompt invariant check handles rules with objective answers. It parses the c
 - A required `clerk auth login` command before the first `clerk init` command.
 - Missing or invalid framework quickstart `.md` links.
 - Relative links, which resolve to the wrong place when Docs, Dashboard, or evals reuse the prompt.
-- A "Connect Clerk" section that's missing, comes after `clerk init`, doesn't wait for the user's answer, or uses a different plugin command.
+- A "Connect Clerk" section that's missing, comes after `clerk init`, or doesn't wait for the user's answer.
+- A missing or different command for installing Clerk's agent skills, or a `clerk init` without `--no-skills`.
 
 The check covers command forms as written in `clerk-setup/SKILL.md`, not arbitrary shell syntax. When adding a new command form to the prompt, confirm the checker recognizes it and add a focused test if needed.
 
@@ -77,9 +78,13 @@ Keep this condition close to each accountless claim. A qualification elsewhere i
 
 Docs quickstart cards and the Dashboard publish this prompt as plain text, pasted into agents that haven't loaded any Clerk skill. Write the commands for that agent, and put skill-only adjustments behind a condition the agent can check.
 
-> ❌ `npx -y clerk@latest init --no-skills` — this skill already provides the setup guidance.
+> ❌ Don't install Clerk's agent skills, because this skill already provides the setup guidance.
 
-> ✅ `npx -y clerk@latest init` — add `--no-skills` only if the user declined Clerk's agent skills.
+> ✅ Skip this if this agent already has Clerk's agent skills.
+
+## Install agent skills only on a yes
+
+Users have been given skills they declined, and not given skills they asked for. Ask about the skills separately from connecting Clerk, and install them with one command of their own. Don't let another command decide: `clerk init` installs them by default in an agent, so always pass `--no-skills`.
 
 ## Write links as Markdown links
 

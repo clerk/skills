@@ -14,14 +14,15 @@ import {
 } from "./check-docs-links.mjs";
 
 export const PROMPT_PATH = "skills/clerk-setup/SKILL.md";
-const pluginInstallCommand = "npx -y plugins add clerk/skills --yes";
+// `<agent>` is shell syntax, so parsing drops it.
+const skillsInstallCommand = "npx -y skills add clerk/skills --yes --global --agent";
 const connectHeading = "Connect Clerk";
 // Wording the connect step can't lose, and what losing it would mean.
 const connectWording = {
   "https://mcp.clerk.com/mcp": "connect the Clerk MCP server",
   "wait for their answer": "wait for the user's answer before connecting Clerk",
   "don't install it again": "skip installation when Clerk is already in this agent",
-  "every coding agent on this computer": "tell the user the plugin installs in every coding agent on this computer",
+  "treat the other as a no": "leave out the agent skills unless the user says yes to them",
 };
 
 const frameworkQuickstartUrl =
@@ -175,7 +176,7 @@ function valueStartLine(content, node) {
 function markdownDetails(content) {
   const tree = remark().use(remarkFrontmatter).use(remarkGfm).parse(content);
   const commands = [];
-  const pluginInstalls = [];
+  const skillsInstalls = [];
   const globalInstalls = [];
   const quickstartUrls = [];
   const relativeLinks = [];
@@ -220,18 +221,13 @@ function markdownDetails(content) {
         for (const segment of commandSegments(line)) {
           if (isGlobalCliInstall(segment)) globalInstalls.push(lineNumber);
           const unwrapped = unwrapCommand(segment);
-          const pluginsIndex = unwrapped.indexOf("plugins");
+          // The plugin counts too, because it bundles the skills.
+          const addIndex = unwrapped.indexOf("add");
           if (
-            pluginsIndex !== -1 &&
-            unwrapped[pluginsIndex + 1] === "add" &&
-            unwrapped[pluginsIndex + 2] === "clerk/skills"
+            ["skills", "plugins"].includes(unwrapped[addIndex - 1]) &&
+            unwrapped[addIndex + 1] === "clerk/skills"
           ) {
-            pluginInstalls.push({
-              command: segment.join(" "),
-              headings: headings.map(({ text }) => text),
-              line: lineNumber,
-              type: node.type,
-            });
+            skillsInstalls.push({ command: segment.join(" "), line: lineNumber });
           }
           const invocation = clerkInvocation(segment);
           if (!invocation) continue;
@@ -278,7 +274,7 @@ function markdownDetails(content) {
     },
   );
 
-  return { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks };
+  return { commands, globalInstalls, skillsInstalls, quickstartUrls, relativeLinks };
 }
 
 function sectionContent(content, heading) {
@@ -292,7 +288,7 @@ function sectionContent(content, heading) {
 export function checkPromptInvariants({ content, filePath, manifest, requireConnectStep = false }) {
   const errors = [];
   const report = (message, line) => errors.push({ filePath, line, message });
-  const { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks } =
+  const { commands, globalInstalls, skillsInstalls, quickstartUrls, relativeLinks } =
     markdownDetails(content);
 
   if (requireConnectStep) {
@@ -300,12 +296,17 @@ export function checkPromptInvariants({ content, filePath, manifest, requireConn
     for (const [wording, message] of Object.entries(connectWording)) {
       if (!connect.includes(wording)) report(message);
     }
-    if (pluginInstalls.length !== 1) {
-      report("include exactly one Clerk plugin install command in the setup skill");
+    if (skillsInstalls.length !== 1) {
+      report("include exactly one command that installs Clerk's agent skills");
     }
-    for (const { command, headings, line } of pluginInstalls) {
-      if (command !== pluginInstallCommand || headings.at(-1) !== connectHeading) {
-        report(`use \`${pluginInstallCommand}\` in the "${connectHeading}" section`, line);
+    for (const { command, line } of skillsInstalls) {
+      if (command !== skillsInstallCommand) {
+        report(`use \`${skillsInstallCommand} <agent>\` to install Clerk's agent skills`, line);
+      }
+    }
+    for (const { args, line } of commands) {
+      if (args[0] === "init" && !args.includes("--no-skills")) {
+        report("pass `--no-skills` to `clerk init`, which otherwise installs skills without asking", line);
       }
     }
   }
@@ -332,9 +333,9 @@ export function checkPromptInvariants({ content, filePath, manifest, requireConn
   if (
     requireConnectStep &&
     firstInitIndex !== -1 &&
-    pluginInstalls[0]?.line >= commands[firstInitIndex].line
+    content.indexOf(`## ${connectHeading}\n`) > content.indexOf("clerk@latest init")
   ) {
-    report("offer to connect Clerk before initializing with the CLI", pluginInstalls[0].line);
+    report("offer to connect Clerk before initializing with the CLI", commands[firstInitIndex].line);
   }
   if (firstInitIndex === -1) {
     report("include Clerk initialization in setup guidance");

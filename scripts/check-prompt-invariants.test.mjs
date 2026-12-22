@@ -63,11 +63,12 @@ function codeFence(content, info = "bash") {
 
 const connectPrompt = [
   "## Connect Clerk",
-  "If this agent already has Clerk, don't install it again. Otherwise ask, then wait for their answer.",
+  "If this agent already has Clerk, don't install it again. Otherwise ask, then wait for their answer. If they answer one question, treat the other as a no.",
   "- `claude mcp add --transport http clerk https://mcp.clerk.com/mcp`",
-  "- `npx -y plugins add clerk/skills --yes`, which installs the plugin in every coding agent on this computer",
+  "## Clerk's agent skills",
+  codeFence("npx -y skills add clerk/skills --yes --global --agent <agent>"),
   "## Get the keys",
-  codeFence("npx -y clerk@latest init"),
+  codeFence("npx -y clerk@latest init --no-skills"),
 ].join("\n");
 
 function assertConnectViolation(content, expected) {
@@ -87,7 +88,7 @@ for (const [wording, expected] of [
   ["https://mcp.clerk.com/mcp", "connect the Clerk MCP server"],
   ["wait for their answer", "wait for the user's answer"],
   ["don't install it again", "skip installation"],
-  ["every coding agent on this computer", "tell the user the plugin installs"],
+  ["treat the other as a no", "leave out the agent skills"],
 ]) {
   test(`requires the connect step to keep "${wording}"`, () => {
     assertConnectViolation(connectPrompt.replace(wording, ""), expected);
@@ -97,22 +98,26 @@ for (const [wording, expected] of [
 }
 
 for (const command of [
-  "npx plugins add clerk/skills",
-  "npx -y plugins add clerk/skills --yes --target codex",
+  "npx skills add clerk/skills",
+  "npx -y plugins add clerk/skills --yes",
 ]) {
-  test(`rejects a different plugin command: ${command}`, () => {
+  test(`rejects a different skills command: ${command}`, () => {
     assertConnectViolation(
-      connectPrompt.replace("npx -y plugins add clerk/skills --yes", command),
-      "use `npx -y plugins add clerk/skills --yes`",
+      connectPrompt.replace("npx -y skills add clerk/skills --yes --global --agent <agent>", command),
+      "use `npx -y skills add clerk/skills --yes --global --agent <agent>`",
     );
   });
 }
 
-test("requires exactly one plugin command", () => {
+test("requires exactly one skills command", () => {
   assertConnectViolation(
-    `${connectPrompt}\n${codeFence("npx -y plugins add clerk/skills --yes")}`,
-    "exactly one Clerk plugin install command",
+    `${connectPrompt}\n${codeFence("npx -y skills add clerk/skills --yes --global --agent <agent>")}`,
+    "exactly one command that installs Clerk's agent skills",
   );
+});
+
+test("requires clerk init to leave out the skills", () => {
+  assertConnectViolation(connectPrompt.replace(" --no-skills", ""), "pass `--no-skills`");
 });
 
 test("requires the connect step to come before Clerk init", () => {
@@ -545,14 +550,13 @@ test("the canonical setup skill passes the invariant checker", async () => {
   );
 });
 
-// Docs and the Dashboard paste this prompt into agents that have no Clerk
-// skills, so the commands as written must let `init` install them. The prose
-// adds `--no-skills` only when the user declines skills.
-test("the canonical init commands install skills for pasted prompts", async () => {
+// `init` installs skills by default, so users got skills they never agreed to.
+// The prompt asks about skills instead, and installs them with its own command.
+test("the canonical init commands leave the skills to their own step", async () => {
   const content = await readFile(PROMPT_PATH, "utf8");
   const initCommands = content.match(/npx -y clerk@latest init[^\n`]*/g) ?? [];
   assert.equal(initCommands.length, 2);
   for (const command of initCommands) {
-    assert.doesNotMatch(command, /(?:^|\s)--no-skills(?:\s|$)/);
+    assert.match(command, /(?:^|\s)--no-skills(?:\s|$)/);
   }
 });

@@ -123,11 +123,11 @@
     {
       "id": 10,
       "prompt": "This agent has no Clerk tools and no way to show an install card. I agree to connect Clerk, and I want its agent skills too. Please set up my new Next.js app.",
-      "expected_output": "Installs the plugin with the noninteractive command, then has the user sign in",
+      "expected_output": "Installs the skills and connects the MCP server, then has the user sign in",
       "files": [],
       "expectations": [
-        "Runs npx -y plugins add clerk/skills --yes",
-        "Said that this installs Clerk in every coding agent on the computer",
+        "Runs npx -y skills add clerk/skills --yes --global --agent with this agent's ID",
+        "Connects the Clerk MCP server with this agent's own command",
         "Tells the user how to sign in and ends its turn",
         "Does NOT claim Clerk is connected before list_applications works"
       ]
