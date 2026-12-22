@@ -31,6 +31,19 @@ const { values: options } = parseArgs({
 
 const PROFILES = join(homedir(), '.clerk-setup-evals')
 const CLAUDE_PROFILE = join(PROFILES, 'claude')
+// Keeps agents out of this Mac's browsers: under a temporary HOME, Chrome finds no keychain and macOS asks the person
+// at the computer to reset theirs. Playwright's headless shell still works.
+const NO_BROWSER =
+  process.platform === 'darwin'
+    ? [
+        '/usr/bin/sandbox-exec',
+        '-p',
+        `(version 1)
+(allow default)
+(deny process-exec (literal "/usr/bin/open"))
+(deny process-exec (regex #"/(Google Chrome[^/]*|Chromium|Firefox|Safari)\\.app/Contents/MacOS/"))`,
+      ]
+    : []
 const MAX_TURNS = 7
 const TURN_MS = 15 * 60_000
 const IGNORED = new Set(['node_modules', '.next', '.git', 'dist', '.vite', '.clerk'])
@@ -66,7 +79,8 @@ function toolPath(dir) {
 
 function exec(command, args, { cwd, env, log }) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
+    const [file, ...rest] = [...NO_BROWSER, command, ...args]
+    const child = spawn(file, rest, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (chunk) => (stdout += chunk))
