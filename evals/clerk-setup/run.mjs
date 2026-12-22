@@ -116,7 +116,9 @@ function exec(command, args, { cwd, env, log }) {
     child.stdout.on('data', (chunk) => {
       stdout += chunk
       // A dev server the agent left running would hold the turn open after its last word.
-      if (/"type":"(result|turn\.completed)"/.test(stdout.slice(-200_000))) setTimeout(stop, 3000).unref()
+      // Claude also reports an empty result for a notice about an earlier command, before it starts on the new message.
+      const ended = stdout.slice(-200_000).split('\n').some((line) => /"type":"(result|turn\.completed)"/.test(line) && !/"num_turns":0\b/.test(line))
+      if (ended) setTimeout(stop, 3000).unref()
     })
     child.stderr.on('data', (chunk) => (stderr += chunk))
     const stop = () => {

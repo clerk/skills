@@ -154,12 +154,12 @@ End by asking whether they'd like to take the app to production now.
 
 ## Step 5: Go to production
 
-Go ahead only when the user says yes and the application is in their account. Ask which domain they'll use. It must be one whose DNS they can change, so not a host's domain such as `*.vercel.app`.
+Go ahead only when the user says yes and the application is in their account. Ask which domain they'll use and which host serves the app. The domain must be one whose DNS they can change, so not a host's domain such as `*.vercel.app`.
 
 1. Tell the user that creating a production instance for that domain can't be undone, and get a yes if they haven't given one for it.
 2. Call `create_production_instance` with the domain and a new key pair, as in Step 2.
 3. In your next message, list every record in `dns_records` for the user to add at their DNS provider. They're CNAME records, so give each one's host and value.
-4. Put the production keys on the host that serves the app, and leave the development keys in the local environment file. Ask which host it is. Pass the decrypted secret key straight to the host's own CLI without printing it. If you can't, have the user copy the key from the Clerk Dashboard.
+4. Put the production keys on the host, and leave the development keys in the local environment file. If the host's CLI is signed in, pass it the decrypted secret key without printing it. Otherwise, have the user copy the key from the Clerk Dashboard to the host. Either way, delete the private key before you end your turn.
 5. Call `get_deploy_oauth_providers`. Production needs the user's own credentials for each social provider it lists.
 6. Once the records are added, check them with `check_domain_dns` and `get_domain_status`. DNS can take a while, so report what's still pending instead of waiting on it.
 7. When the domain is verified and the app is deployed, have the user sign up on the production URL.
