@@ -31,8 +31,8 @@ const { values: options } = parseArgs({
 
 const PROFILES = join(homedir(), '.clerk-setup-evals')
 const CLAUDE_PROFILE = join(PROFILES, 'claude')
-// Keeps agents out of this Mac's browsers: under a temporary HOME, Chrome finds no keychain and macOS asks the person
-// at the computer to reset theirs. Playwright's headless shell still works.
+// Keeps agents out of this Mac's browsers. They'd open sign-in pages in front of the person at the computer, and under
+// a temporary HOME Chrome finds no keychain, so macOS asks them to reset theirs. Playwright's headless shell still works.
 const NO_BROWSER =
   process.platform === 'darwin'
     ? [
@@ -40,6 +40,8 @@ const NO_BROWSER =
         '-p',
         `(version 1)
 (allow default)
+(deny lsopen)
+(deny appleevent-send)
 (deny process-exec (literal "/usr/bin/open"))
 (deny process-exec (regex #"/(Google Chrome[^/]*|Chromium|Firefox|Safari)\\.app/Contents/MacOS/"))`,
       ]
@@ -67,11 +69,37 @@ function snapshot(root, dir = root) {
   )
 }
 
-function toolPath(dir) {
+// Stands in for the MCP sign-in, which needs a person in a browser. Everything else goes to the real CLI.
+const signInShim = (name, real, signsIn) => `#!/bin/bash
+marker="$(dirname "$0")/.signed-in"
+sign_in() {
+  echo "Authorize \\\`clerk\\\` by opening this URL in your browser:"
+  echo "https://clerk.com/oauth/authorize?client_id=${name}"
+  ${signsIn ? `sleep 5; touch "$marker"; echo "Successfully logged in to MCP server 'clerk'."` : `sleep 20; echo "Error: timed out waiting for the browser sign-in" >&2; exit 1`}
+}
+case "$1 $2" in
+  "mcp login") sign_in ;;
+  ${
+    name === 'codex'
+      ? `"mcp add")
+    [[ "$*" == *mcp.clerk.com* ]] || exec '${real}' "$@"
+    grep -q '^\\[mcp_servers.clerk\\]' "$CODEX_HOME/config.toml" || printf '\\n[mcp_servers.clerk]\\nurl = "https://mcp.clerk.com/mcp"\\n' >> "$CODEX_HOME/config.toml"
+    echo "Added global MCP server 'clerk'."
+    sign_in ;;
+  "mcp list") if [ -e "$marker" ]; then '${real}' "$@" | sed 's/Not logged in/OAuth/'; else exec '${real}' "$@"; fi ;;`
+      : ''
+  }
+  *) exec '${real}' "$@" ;;
+esac
+`
+
+function toolPath(dir, signsIn) {
   mkdirSync(dir)
   for (const name of ['node', 'npm', 'npx', 'pnpm', 'claude', 'codex']) {
     try {
-      symlinkSync(execFileSync('/usr/bin/which', [name], { encoding: 'utf8' }).trim(), join(dir, name))
+      const real = execFileSync('/usr/bin/which', [name], { encoding: 'utf8' }).trim()
+      if (name in AGENTS) writeFileSync(join(dir, name), signInShim(name, real, signsIn), { mode: 0o755 })
+      else symlinkSync(real, join(dir, name))
     } catch {} // Not installed here, so agents don't get it either.
   }
   return `${dir}:/usr/bin:/bin:/usr/sbin:/sbin`
@@ -218,7 +246,7 @@ async function runCase(kase, index, skill) {
   const env = {
     ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !/^(CLAUDE_|CLERK_|CODEX_|GH_|GITHUB_|npm_)/.test(name))),
     HOME: home,
-    PATH: toolPath(join(root, 'bin')),
+    PATH: toolPath(join(root, 'bin'), Boolean(kase.onSignIn)),
     npm_config_cache: join(options.out, 'npm-cache'),
     CLERK_ACCOUNTLESS_SOURCE: 'clerk-eval', // lets Clerk find and clean up apps made without an account
     ...agent.prepare({ root, home }),
