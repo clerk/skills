@@ -43,7 +43,7 @@ Then wait for their answer. A plain "yes" covers both. If they answer only one q
 
 Don't give them a command to run, or a choice between connecting and temporary keys, because connecting still helps someone who starts on temporary keys. If they say no to connecting, use "Temporary keys" in Step 2.
 
-If they say yes to the skills, install them first, as in "Clerk's agent skills". If they say yes to connecting, connect it for them. Show this agent's own card for Clerk if it has a tool for that. Pass the ID, because a name search can miss it:
+If they say yes to the skills, install them first, as in "Clerk's agent skills". If they say yes to connecting, connect it for them, even if they can't sign in yet. Show this agent's own card for Clerk if it has a tool for that. Pass the ID, because a name search can miss it:
 
 - **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a`
 - **ChatGPT and Codex:** plugin `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
