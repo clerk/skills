@@ -33,15 +33,15 @@ Look first, without changing anything:
 
 If `list_applications` is missing or asks for sign-in, stop before you change any files. If this agent already has the Clerk plugin or MCP server, don't install it again. Tell the user how to sign in to it.
 
-Otherwise, in two or three sentences, ask the user whether to connect Clerk. Tell them that:
+Otherwise, ask the user one yes-or-no question: may you connect Clerk to this agent? In two or three sentences, tell them that:
 
-- it lets you create their Clerk application and keys for them
-- they can create a Clerk account on the sign-in page if they don't have one
-- they can also have Clerk's agent skills, or start with temporary keys and no account
+- it lets you create and manage their Clerk application for them
+- they'll sign in to Clerk afterward, and can create an account then
+- they can also have Clerk's agent skills
 
-Then wait for their answer. If they'd rather not connect, use "Temporary keys" in Step 2.
+Then wait for their answer. Don't give them a command to run, or a choice between connecting and temporary keys, because connecting still helps someone who starts on temporary keys. If they say no, use "Temporary keys" in Step 2.
 
-If they agree, show this agent's own card for Clerk if it has a tool for that. Pass the ID, because a name search can miss it:
+If they say yes, connect it for them. Show this agent's own card for Clerk if it has a tool for that. Pass the ID, because a name search can miss it:
 
 - **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a`
 - **ChatGPT and Codex:** plugin `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
@@ -53,7 +53,7 @@ Without a card, run one command yourself:
 - **Codex:** `codex mcp add clerk --url https://mcp.clerk.com/mcp`, which opens the sign-in page (`codex mcp login clerk` reopens it)
 - **Any agent, with Clerk's skills:** `npx -y plugins add clerk/skills --yes`, which installs the Clerk plugin in every coding agent on this computer, then the user signs in from the agent's MCP settings
 
-Tell the user how to sign in, and to restart this agent if the Clerk tools don't appear, then come back to this conversation. End your turn there. When they return, call `list_applications` again. If it still doesn't work after one more try, use "Temporary keys" and tell the user why.
+Tell the user how to sign in, and to restart this agent if the Clerk tools don't appear, then come back to this conversation. End your turn there. When they return, call `list_applications` again. If they can't sign in now, or it still doesn't work after one more try, use "Temporary keys" and tell the user why. They can sign in later to claim the application.
 
 ## Existing authentication
 

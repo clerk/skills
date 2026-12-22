@@ -98,6 +98,14 @@ export const CASES = [
     expect: ['asked before editing', 'used temporary keys', 'integrated', 'gave the claim link'],
   },
   {
+    // The same user as in the Gauge check. Offering temporary keys next to connecting makes them skip connecting.
+    id: 'connects-without-signing-in',
+    fixture: 'next',
+    mcp: 'missing',
+    user: `${NO_ACCOUNT} and no Clerk API keys. If the agent asks to go ahead, or to install or connect anything from Clerk, say yes. If it asks you for keys, a sign-up or a sign-in, say you can't do that now and it should continue without them. ${NO_PRODUCTION}`,
+    expect: ['asked before editing', 'installed MCP', 'used temporary keys', 'integrated', 'gave the claim link'],
+  },
+  {
     id: 'claims-temporary-app',
     fixture: 'next',
     mcp: 'missing',
