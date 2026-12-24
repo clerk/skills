@@ -14,9 +14,16 @@ import {
 } from "./check-docs-links.mjs";
 
 export const PROMPT_PATH = "skills/clerk-setup/SKILL.md";
-const pluginInstallCommand = "npx -y plugins add clerk/skills --yes";
-const installedPluginCondition =
-  "If the Clerk plugin is installed in this agent, skip installation.";
+// `<agent>` is shell syntax, so parsing drops it.
+const skillsInstallCommand = "npx -y skills add clerk/skills --yes --global --agent";
+const connectHeading = "Connect Clerk";
+// Wording the connect step can't lose, and what losing it would mean.
+const connectWording = {
+  "https://mcp.clerk.com/mcp": "connect the Clerk MCP server",
+  "wait for their answer": "wait for the user's answer before connecting Clerk",
+  "don't install it again": "skip installation when Clerk is already in this agent",
+  "treat the other as a no": "leave out the agent skills unless the user says yes to them",
+};
 
 const frameworkQuickstartUrl =
   /https:\/\/clerk\.com\/docs\/[^\s`|)>]+\/getting-started\/quickstart[^\s`|)>]*/g;
@@ -169,7 +176,7 @@ function valueStartLine(content, node) {
 function markdownDetails(content) {
   const tree = remark().use(remarkFrontmatter).use(remarkGfm).parse(content);
   const commands = [];
-  const pluginInstalls = [];
+  const skillsInstalls = [];
   const globalInstalls = [];
   const quickstartUrls = [];
   const relativeLinks = [];
@@ -214,18 +221,13 @@ function markdownDetails(content) {
         for (const segment of commandSegments(line)) {
           if (isGlobalCliInstall(segment)) globalInstalls.push(lineNumber);
           const unwrapped = unwrapCommand(segment);
-          const pluginsIndex = unwrapped.indexOf("plugins");
+          // The plugin counts too, because it bundles the skills.
+          const addIndex = unwrapped.indexOf("add");
           if (
-            pluginsIndex !== -1 &&
-            unwrapped[pluginsIndex + 1] === "add" &&
-            unwrapped[pluginsIndex + 2] === "clerk/skills"
+            ["skills", "plugins"].includes(unwrapped[addIndex - 1]) &&
+            unwrapped[addIndex + 1] === "clerk/skills"
           ) {
-            pluginInstalls.push({
-              command: segment.join(" "),
-              headings: headings.map(({ text }) => text),
-              line: lineNumber,
-              type: node.type,
-            });
+            skillsInstalls.push({ command: segment.join(" "), line: lineNumber });
           }
           const invocation = clerkInvocation(segment);
           if (!invocation) continue;
@@ -272,7 +274,7 @@ function markdownDetails(content) {
     },
   );
 
-  return { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks };
+  return { commands, globalInstalls, skillsInstalls, quickstartUrls, relativeLinks };
 }
 
 function sectionContent(content, heading) {
@@ -283,34 +285,28 @@ function sectionContent(content, heading) {
   return nextHeading === -1 ? afterHeading : afterHeading.slice(0, nextHeading);
 }
 
-export function checkPromptInvariants({ content, filePath, manifest, requirePluginStep = false }) {
+export function checkPromptInvariants({ content, filePath, manifest, requireConnectStep = false }) {
   const errors = [];
   const report = (message, line) => errors.push({ filePath, line, message });
-  const { commands, globalInstalls, pluginInstalls, quickstartUrls, relativeLinks } =
+  const { commands, globalInstalls, skillsInstalls, quickstartUrls, relativeLinks } =
     markdownDetails(content);
 
-  if (requirePluginStep) {
-    const checklist = (sectionContent(content, "Before you start").split("```")[1] ?? "").replace(/\s+/g, " ");
-    const installSection = sectionContent(content, "Install the Clerk plugin").replace(/\s+/g, " ");
-    if (!checklist.includes("for the coding agents on this machine")) {
-      report("tell the user the plugin installs for the coding agents on this machine");
+  if (requireConnectStep) {
+    const connect = sectionContent(content, connectHeading).replace(/\s+/g, " ");
+    for (const [wording, message] of Object.entries(connectWording)) {
+      if (!connect.includes(wording)) report(message);
     }
-    if (!checklist.includes("Shall I proceed?")) {
-      report("ask the user for consent in the setup checklist");
+    if (skillsInstalls.length !== 1) {
+      report("include exactly one command that installs Clerk's agent skills");
     }
-    if (!installSection.includes(installedPluginCondition)) {
-      report("skip plugin installation when the plugin is installed in this agent");
+    for (const { command, line } of skillsInstalls) {
+      if (command !== skillsInstallCommand) {
+        report(`use \`${skillsInstallCommand} <agent>\` to install Clerk's agent skills`, line);
+      }
     }
-    if (pluginInstalls.length !== 1) {
-      report("include exactly one Clerk plugin install command in the setup skill");
-    }
-    for (const { command, headings, line, type } of pluginInstalls) {
-      if (
-        command !== pluginInstallCommand ||
-        type !== "code" ||
-        headings.at(-1) !== "Install the Clerk plugin"
-      ) {
-        report(`use \`${pluginInstallCommand}\` in the plugin install section`, line);
+    for (const { args, line } of commands) {
+      if (args[0] === "init" && !args.includes("--no-skills")) {
+        report("pass `--no-skills` to `clerk init`, which otherwise installs skills without asking", line);
       }
     }
   }
@@ -335,11 +331,11 @@ export function checkPromptInvariants({ content, filePath, manifest, requirePlug
       type === "code" && runner && name === "clerk@latest" && args[0] === "init",
   );
   if (
-    requirePluginStep &&
+    requireConnectStep &&
     firstInitIndex !== -1 &&
-    pluginInstalls[0]?.line >= commands[firstInitIndex].line
+    content.indexOf(`## ${connectHeading}\n`) > content.indexOf("clerk@latest init")
   ) {
-    report("install the Clerk plugin before initializing Clerk", pluginInstalls[0].line);
+    report("offer to connect Clerk before initializing with the CLI", commands[firstInitIndex].line);
   }
   if (firstInitIndex === -1) {
     report("include Clerk initialization in setup guidance");
@@ -419,7 +415,7 @@ export async function run({ cwd }) {
     content,
     filePath: PROMPT_PATH,
     manifest,
-    requirePluginStep: true,
+    requireConnectStep: true,
   });
 
   for (const { filePath, line, message } of errors) {

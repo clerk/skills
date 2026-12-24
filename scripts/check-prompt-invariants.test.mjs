@@ -61,77 +61,68 @@ function codeFence(content, info = "bash") {
   return ["```" + info, content, "```"].join("\n");
 }
 
-const pluginPrompt = [
-  "## Before you start",
-  codeFence("Install the Clerk plugin for the coding agents on this machine.\nShall I proceed?", ""),
-  "## Install the Clerk plugin",
-  "If the Clerk plugin is installed in this agent, skip installation.",
-  codeFence("npx -y plugins add clerk/skills --yes"),
-  "## Set up the project",
-  codeFence("npx -y clerk@latest init"),
+const connectPrompt = [
+  "## Connect Clerk",
+  "If this agent already has Clerk, don't install it again. Otherwise ask, then wait for their answer. If they answer one question, treat the other as a no.",
+  "- `claude mcp add --transport http clerk https://mcp.clerk.com/mcp`",
+  "## Clerk's agent skills",
+  codeFence("npx -y skills add clerk/skills --yes --global --agent <agent>"),
+  "## Get the keys",
+  codeFence("npx -y clerk@latest init --no-skills"),
 ].join("\n");
 
-function assertPluginViolation(content, expected) {
+function assertConnectViolation(content, expected) {
   assert.throws(
-    () => validatePromptInvariants({ ...options(content), requirePluginStep: true }),
+    () => validatePromptInvariants({ ...options(content), requireConnectStep: true }),
     (error) => error.message.includes(expected),
   );
 }
 
-test("accepts the conditional plugin step and noninteractive fallback", () => {
+test("accepts a connect step before Clerk init", () => {
   assert.doesNotThrow(() =>
-    validatePromptInvariants({ ...options(pluginPrompt), requirePluginStep: true }),
+    validatePromptInvariants({ ...options(connectPrompt), requireConnectStep: true }),
   );
 });
 
-test("requires plugin-install consent wording", () => {
-  assertPluginViolation(
-    pluginPrompt.replace(" for the coding agents on this machine", ""),
-    "tell the user the plugin installs",
-  );
-});
-
-test("requires a consent question in the user-facing checklist", () => {
-  assertPluginViolation(
-    pluginPrompt.replace("Shall I proceed?", ""),
-    "ask the user for consent in the setup checklist",
-  );
-  assertPluginViolation(
-    pluginPrompt.replace("Shall I proceed?", "") + "\nShall I proceed?",
-    "ask the user for consent in the setup checklist",
-  );
-});
-
-test("requires the installed-plugin skip condition", () => {
-  assertPluginViolation(
-    pluginPrompt.replace(
-      "If the Clerk plugin is installed in this agent, skip installation.",
-      "Skip if Clerk MCP tools are available.",
-    ),
-    "skip plugin installation when the plugin is installed",
-  );
-});
+for (const [wording, expected] of [
+  ["https://mcp.clerk.com/mcp", "connect the Clerk MCP server"],
+  ["wait for their answer", "wait for the user's answer"],
+  ["don't install it again", "skip installation"],
+  ["treat the other as a no", "leave out the agent skills"],
+]) {
+  test(`requires the connect step to keep "${wording}"`, () => {
+    assertConnectViolation(connectPrompt.replace(wording, ""), expected);
+    // Saying it in another section doesn't count.
+    assertConnectViolation(`${connectPrompt.replace(wording, "")}\n${wording}`, expected);
+  });
+}
 
 for (const command of [
-  "npx plugins add clerk/skills",
-  "npx -y plugins add clerk/skills --target codex",
+  "npx skills add clerk/skills",
+  "npx -y plugins add clerk/skills --yes",
 ]) {
-  test(`rejects a different plugin fallback: ${command}`, () => {
-    assertPluginViolation(
-      pluginPrompt.replace("npx -y plugins add clerk/skills --yes", command),
-      "use `npx -y plugins add clerk/skills --yes`",
+  test(`rejects a different skills command: ${command}`, () => {
+    assertConnectViolation(
+      connectPrompt.replace("npx -y skills add clerk/skills --yes --global --agent <agent>", command),
+      "use `npx -y skills add clerk/skills --yes --global --agent <agent>`",
     );
   });
 }
 
-test("requires plugin installation before Clerk init", () => {
-  assertPluginViolation(
-    pluginPrompt.replace(
-      `${codeFence("npx -y plugins add clerk/skills --yes")}\n## Set up the project\n${codeFence("npx -y clerk@latest init")}`,
-      `${codeFence("npx -y clerk@latest init")}\n${codeFence("npx -y plugins add clerk/skills --yes")}`,
-    ),
-    "install the Clerk plugin before initializing Clerk",
+test("requires exactly one skills command", () => {
+  assertConnectViolation(
+    `${connectPrompt}\n${codeFence("npx -y skills add clerk/skills --yes --global --agent <agent>")}`,
+    "exactly one command that installs Clerk's agent skills",
   );
+});
+
+test("requires clerk init to leave out the skills", () => {
+  assertConnectViolation(connectPrompt.replace(" --no-skills", ""), "pass `--no-skills`");
+});
+
+test("requires the connect step to come before Clerk init", () => {
+  const [connect, keys] = connectPrompt.split("## Get the keys");
+  assertConnectViolation(`## Get the keys${keys}\n${connect}`, "offer to connect Clerk before");
 });
 
 function assertViolation(
@@ -554,19 +545,18 @@ test("the canonical setup skill passes the invariant checker", async () => {
   assert.doesNotThrow(() =>
     validatePromptInvariants({
       ...options(content, canonicalManifest, false),
-      requirePluginStep: true,
+      requireConnectStep: true,
     }),
   );
 });
 
-// Docs and the Dashboard paste this prompt into agents that have no Clerk
-// skills, so the commands as written must let `init` install them. The prose
-// adds `--no-skills` only when the user declines skills.
-test("the canonical init commands install skills for pasted prompts", async () => {
+// `init` installs skills by default, so users got skills they never agreed to.
+// The prompt asks about skills instead, and installs them with its own command.
+test("the canonical init commands leave the skills to their own step", async () => {
   const content = await readFile(PROMPT_PATH, "utf8");
-  const initCommands = content.match(/^npx -y clerk@latest init[^\n]*$/gm) ?? [];
+  const initCommands = content.match(/npx -y clerk@latest init[^\n`]*/g) ?? [];
   assert.equal(initCommands.length, 2);
   for (const command of initCommands) {
-    assert.doesNotMatch(command, /(?:^|\s)--no-skills(?:\s|$)/);
+    assert.match(command, /(?:^|\s)--no-skills(?:\s|$)/);
   }
 });

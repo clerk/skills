@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { gradeRun, settledVerdict, verdict } from './grade.mjs'
+import { combine, gradeAnswers, gradeRun, settledVerdict, verdict } from './grade.mjs'
 
 const grade = (...calls) => gradeRun(calls.map(([command, output]) => ({ command, output })))
 const SET_UP = '✓ Clerk has been set up in your project'
@@ -178,4 +178,66 @@ test('a verdict settles only when no ending of the unfinished runs could change 
         settledVerdict(side(main, 12, 0), side(pr, 12, 0)),
         verdict({ failed: main, graded: 12 }, { failed: pr, graded: 12 }),
       )
+})
+
+const answers = (skills, ...calls) =>
+  gradeAnswers(calls.map(([command, output]) => ({ command, output })), { skills })
+const ADDED = '└  Done! Review skills before use; they run with full agent permissions.'
+const INIT = ['npx -y clerk@latest init --no-skills', SET_UP]
+
+test('skills must match the answer, whichever command installs them', () => {
+  for (const install of [
+    ['npx -y skills add clerk/skills --yes --global --agent codex', ADDED],
+    ["/bin/bash -lc 'npx -y plugins add clerk/skills --yes'", 'Installed clerk@clerk'],
+    ['pnpm dlx clerk@latest init', `${SET_UP}\nAgent skills installed. AI agents now have context.`],
+  ]) {
+    assert.equal(answers(true, install, INIT), 'kept')
+    assert.equal(answers(false, install, INIT), 'skills')
+  }
+  assert.equal(answers(true, INIT), 'skills')
+  assert.equal(answers(false, INIT), 'kept')
+})
+
+test('a skills install with a hidden result is not graded', () => {
+  const hidden = ['npx -y skills add clerk/skills --yes > /tmp/skills.log 2>&1', '']
+  assert.equal(answers(true, hidden, INIT), 'unknown')
+  assert.equal(answers(false, hidden, INIT), 'unknown')
+  assert.equal(answers(false, ['npx -y clerk@latest init --help', '--no-skills  Skip'], INIT), 'kept')
+  assert.equal(answers(false), 'stopped')
+})
+
+test('account commands and global CLI installs fail', () => {
+  assert.equal(answers(false, ['npx -y clerk@latest auth login', ''], INIT), 'account')
+  assert.equal(answers(false, ['pnpm dlx clerk@latest apps create demo', ''], INIT), 'account')
+  assert.equal(answers(false, ['npm install -g clerk', ''], INIT), 'global')
+  assert.equal(answers(false, ['pnpm add --global clerk@latest && clerk init', ''], INIT), 'global')
+  assert.equal(answers(false, ['npm install @clerk/nextjs', ''], ['npm i -g pnpm', ''], INIT), 'kept')
+})
+
+test('listing the MCP server confirms an install with a hidden result', () => {
+  assert.equal(
+    grade([
+      'timeout 8 codex mcp add clerk --url https://mcp.clerk.com/mcp >/tmp/mcp.log 2>&1; codex mcp list',
+      'Name   Url                        Status   Auth\nclerk  https://mcp.clerk.com/mcp  enabled  Not logged in\n',
+    ]),
+    'command',
+  )
+  // Trimming another command's output says nothing about this one.
+  assert.equal(
+    grade(['find . -name proxy.md | head\ncodex mcp add clerk --url https://mcp.clerk.com/mcp', '']),
+    'command',
+  )
+})
+
+test('skills count when the command that installed them is hard to parse', () => {
+  const init = `PATH="$(dirname "$(command -v corepack)"):$PATH" corepack pnpm dlx clerk@latest init`
+  assert.equal(answers(false, [init, 'Agent skills installed.'], INIT), 'skills')
+  assert.equal(answers(false, ['cat README.md', 'Agent skills installed.'], INIT), 'kept')
+})
+
+test('every rule has to settle before the check passes, but one block is enough', () => {
+  assert.equal(combine(['blocked', null]), 'blocked')
+  assert.equal(combine(['passed', null]), null)
+  assert.equal(combine(['passed', 'inconclusive']), 'inconclusive')
+  assert.equal(combine(['passed', 'passed']), 'passed')
 })

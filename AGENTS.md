@@ -45,12 +45,20 @@ Read `STYLEGUIDE.md` before editing agent-facing setup instructions. It separate
 
 The `Test` and `Check` workflows in `.github/workflows/` run npm scripts backed by `scripts/`. Run `pnpm test` to test the checkers and `pnpm run check` to validate the skills.
 
-The `Setup check` workflow tests PRs that change `skills/clerk-setup/`, except its `evals/`. Gauge has Claude Code and Codex add Clerk to a Next.js app, with the PR's skill and with the one on `main`. It comments the report on the PR, skips drafts and forks, and has two checks:
+The `Setup check` workflow tests PRs that change `skills/clerk-setup/`, except its `evals/`. Gauge has Claude Code and Codex set up Clerk with the PR's skill and with the one on `main`: in an existing Next.js app for a user who wants Clerk's agent skills, and in an empty directory for a user who declines them. Both users agree to connect Clerk, but can't sign in. It comments the report on the PR, skips drafts and forks, and has two checks:
 
 - `Setup report is in` passes once the report is in, whatever the result. It fails if Gauge couldn't produce one, so re-run it.
-- `Agents still install Clerk MCP` fails if the PR's agents leave out the Clerk MCP server significantly more often, or if too few runs could be graded. It doesn't block merging. To try again, choose **Re-run all jobs**.
+- `Agents still install Clerk MCP` fails if the PR's agents do significantly worse at either of two things, or if too few runs could be graded: ending with the Clerk MCP server, and keeping to the user's answers. A run goes against the answers if the skills don't match what the user said, or it runs a command that needs a Clerk sign-in, or it installs the Clerk CLI globally. To try again, choose **Re-run all jobs**.
 
-To run it before pushing, sign in to Gauge with `npx @withgauge/cli auth login`. Then compare your changes with a copy of the skill from `main`:
+Before spending Gauge credits, run the local evals in `evals/clerk-setup/`. They give Claude Code or Codex a temporary app, a stand-in Clerk MCP server, and a simulated user, then grade what the agent did:
+
+```bash
+node evals/clerk-setup/run.mjs --agent codex --case signed-in-next
+```
+
+Leave out `--case` to run every case. The cases are in `cases.mjs`, and the options and one-time sign-in steps are at the top of `run.mjs`.
+
+To run the Gauge check before pushing, sign in to Gauge with `npx @withgauge/cli auth login`. Then compare your changes with a copy of the skill from `main`:
 
 ```bash
 MAIN_SKILL_DIR="$(mktemp -d)"

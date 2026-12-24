@@ -11,17 +11,22 @@ The prompt invariant check handles rules with objective answers. It parses the c
 - A required `clerk auth login` command before the first `clerk init` command.
 - Missing or invalid framework quickstart `.md` links.
 - Relative links, which resolve to the wrong place when Docs, Dashboard, or evals reuse the prompt.
-- A missing conditional plugin step, the wrong noninteractive plugin fallback, or missing consent wording for every detected coding agent.
+- A "Connect Clerk" section that's missing, comes after `clerk init`, or doesn't wait for the user's answer.
+- A missing or different command for installing Clerk's agent skills, or a `clerk init` without `--no-skills`.
 
 The check covers command forms as written in `clerk-setup/SKILL.md`, not arbitrary shell syntax. When adding a new command form to the prompt, confirm the checker recognizes it and add a focused test if needed.
 
-Reviewers are responsible for the meaning of the instructions. In particular, confirm that sign-in is genuinely optional before initialization and that accountless setup claims are limited to supported frameworks. Don't add regex checks that try to infer these meanings from ordinary English.
+Reviewers are responsible for the meaning of the instructions. In particular, confirm that the user can decline to sign in and that accountless setup claims are limited to supported frameworks. Don't add regex checks that try to infer these meanings from ordinary English.
+
+## Use the Clerk MCP server first
+
+Offer to connect the Clerk MCP server before you use the Clerk CLI for account work, such as creating an application. Use the CLI for what the MCP server can't do yet, and say what that is, so the fallback is easy to remove later.
 
 ## Keep sign-in optional before initialization
 
-Default to `clerk init` before `clerk auth login`. A user doesn't need a Clerk account to initialize a supported framework, and sign-in before initialization is only needed when the user asks to link an existing Clerk application.
+A user doesn't need a Clerk account to start on a supported framework. Always offer a path without sign-in, and default to `clerk init` before `clerk auth login` on it.
 
-If a prompt offers `clerk auth login` before its first `clerk init` command, put the login command in a section whose heading contains `(optional)`. The heading — not nearby body text — communicates that the step is optional. Explain why a user might choose that path, and don't run it without their approval.
+The CLI has its own sign-in, separate from the MCP server's, and it's only needed for an existing Clerk application. If a prompt offers `clerk auth login` before its first `clerk init` command, put the login command in a section whose heading contains `(optional)`. The heading, not nearby body text, communicates that the step is optional. Explain why a user might choose that path, and don't run it without their approval.
 
 > ❌
 
@@ -73,9 +78,13 @@ Keep this condition close to each accountless claim. A qualification elsewhere i
 
 Docs quickstart cards and the Dashboard publish this prompt as plain text, pasted into agents that haven't loaded any Clerk skill. Write the commands for that agent, and put skill-only adjustments behind a condition the agent can check.
 
-> ❌ `npx -y clerk@latest init --no-skills` — this skill already provides the setup guidance.
+> ❌ Don't install Clerk's agent skills, because this skill already provides the setup guidance.
 
-> ✅ `npx -y clerk@latest init` — add `--no-skills` only if the user declined Clerk's agent skills.
+> ✅ Skip this if this agent already has Clerk's agent skills.
+
+## Install agent skills only on a yes
+
+Agents have installed skills users declined, and skipped skills they asked for. Ask about the skills separately from connecting Clerk, and install them with one command of their own. Don't let another command decide: `clerk init` installs them by default in an agent, so always pass `--no-skills`.
 
 ## Write links as Markdown links
 
