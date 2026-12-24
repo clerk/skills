@@ -1,5 +1,5 @@
 // Runs real Claude Code and Codex agents on this PR's clerk-setup skill and on main's, with Gauge, and fails if the
-// PR's agents finish setup without the Clerk MCP server more often. See grade.mjs for the rule.
+// PR's agents leave out the Clerk MCP server, or go against the user's answers, more often. See grade.mjs for the rules.
 //
 //   node .github/setup-check/check.mjs "$MAIN_SKILL_DIR" skills/clerk-setup
 //
@@ -11,11 +11,13 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
-import { gradeRun, settledVerdict } from './grade.mjs'
-import { report } from './report.mjs'
+import { combine, gradeAnswers, gradeRun, settledVerdict } from './grade.mjs'
+import { FAILS, PASSES, report } from './report.mjs'
 
 const GAUGE_CLI = '@withgauge/cli@0.38.0'
-const RUNS_PER_VERSION = 12 // two agents times `sampleCount` in cases/new-app.md
+// What the user in each file in cases/ says about Clerk's agent skills.
+const CASES = { 'new-app': { skills: true }, 'no-skills': { skills: false } }
+const RUNS_PER_VERSION = 12 // two agents times `sampleCount`, for all of CASES
 const POLL_MS = 15_000
 const WAIT_MS = 15 * 60_000 // most runs take 3 to 7 minutes; stuck ones are left out
 
@@ -33,15 +35,16 @@ async function gauge(...args) {
   return stdout
 }
 
-async function start(skillDir) {
+// Gauge doesn't say which case a run belongs to, so each case gets its own request.
+async function start(skillDir, side, kase) {
   const { runRequestId } = JSON.parse(
-    await gauge('run', '--input', `clerk-setup=${skillDir}`, '--yes'),
+    await gauge('run', '--files', `cases/${kase}.md`, '--input', `clerk-setup=${skillDir}`, '--yes'),
   )
   if (!runRequestId) throw new Error('Gauge returned no run request')
-  return runRequestId
+  requests.push({ id: runRequestId, side, kase })
 }
 
-async function listRuns(requestId, side) {
+async function listRuns({ id: requestId, side, kase }) {
   const request = JSON.parse(await gauge('run', 'status', requestId))
   if (request.error) throw new Error(`Gauge request ${requestId} failed`)
   return (request.batches ?? []).flatMap((batch) =>
@@ -51,12 +54,13 @@ async function listRuns(requestId, side) {
       url: run.url,
       status: run.status,
       side,
+      kase,
     })),
   )
 }
 
 async function gradeFinished(run) {
-  if (run.status !== 'SUCCEEDED') return 'crashed'
+  if (run.status !== 'SUCCEEDED') return { mcp: 'crashed', answers: 'crashed' }
   // `run commands` would be simpler, but it shows the wrong output for Codex commands after the first reply: Codex
   // numbers its commands from zero again on every turn.
   const events = (await gauge('run', 'get', run.id, '--logs'))
@@ -69,14 +73,13 @@ async function gradeFinished(run) {
       .filter((event) => event.type === 'tool_result')
       .map((event) => [key(event), event.output]),
   )
-  return gradeRun(
-    events
-      .filter((event) => event.type === 'tool_call')
-      .map((event) => ({
-        command: text(event.input?.command ?? event.input),
-        output: text(outputs.get(key(event))),
-      })),
-  )
+  const calls = events
+    .filter((event) => event.type === 'tool_call')
+    .map((event) => ({
+      command: text(event.input?.command ?? event.input),
+      output: text(outputs.get(key(event))),
+    }))
+  return { mcp: gradeRun(calls), answers: gradeAnswers(calls, CASES[run.kase]) }
 }
 
 // No output must stay empty, because the grader treats a missing result differently from a failed one.
@@ -85,16 +88,14 @@ const text = (value) =>
 
 const isFinished = ({ status }) => ['SUCCEEDED', 'FAILED', 'TIMED_OUT', 'CANCELED'].includes(status)
 
-async function compare(requests) {
+async function compare() {
   const deadline = Date.now() + WAIT_MS
   const grades = new Map()
   let runs = []
   let errors = 0
   for (;;) {
     try {
-      runs = (
-        await Promise.all(Object.entries(requests).map(([side, id]) => listRuns(id, side)))
-      ).flat()
+      runs = (await Promise.all(requests.map(listRuns))).flat()
       const ungraded = runs.filter((run) => isFinished(run) && !grades.has(run.id))
       await Promise.all(ungraded.map(async (run) => grades.set(run.id, await gradeFinished(run))))
       errors = 0
@@ -104,47 +105,51 @@ async function compare(requests) {
       console.log('Gauge request failed, trying again')
     }
     const outOfTime = Date.now() > deadline
-    const [main, pr] = SIDES.map((side) => tally(side, runs, grades, outOfTime))
-    const result = settledVerdict(main, pr)
+    const result = combine(
+      Object.keys(PASSES).map((rule) =>
+        settledVerdict(...SIDES.map((side) => tally(rule, side, runs, grades, outOfTime))),
+      ),
+    )
     if (result) return { result, runs, grades }
     await sleep(POLL_MS)
   }
 }
 
 // Runs left going would keep using credits.
-async function cancelUnfinished(requests) {
+async function cancelUnfinished() {
   await Promise.allSettled(
-    Object.entries(requests).map(async ([side, id]) => {
-      const runs = await listRuns(id, side).catch(() => listRuns(id, side))
+    requests.map(async (request) => {
+      const runs = await listRuns(request).catch(() => listRuns(request))
       const unfinished = runs.filter((run) => !isFinished(run))
       await Promise.allSettled(unfinished.map((run) => gauge('run', 'cancel', run.id)))
     }),
   )
 }
 
-function tally(side, runs, grades, outOfTime) {
+function tally(rule, side, runs, grades, outOfTime) {
   const done = runs
     .filter((run) => run.side === side && grades.has(run.id))
-    .map((run) => grades.get(run.id))
-  const count = (...names) => done.filter((grade) => names.includes(grade)).length
+    .map((run) => grades.get(run.id)[rule])
   return {
-    failed: count('missing'),
-    graded: count('plugin', 'command', 'missing'),
+    failed: done.filter((grade) => FAILS[rule].includes(grade)).length,
+    graded: done.filter((grade) => [...PASSES[rule], ...FAILS[rule]].includes(grade)).length,
     left: outOfTime ? 0 : RUNS_PER_VERSION - done.length,
   }
 }
 
 const [mainDir, prDir] = process.argv.slice(2).map((dir) => resolve(dir))
 if (!prDir) throw new Error('Usage: check.mjs <main-skill-dir> <pr-skill-dir>')
-const requests = {}
+const requests = []
 let outcome
 try {
-  requests.main = await start(mainDir)
-  requests.pr = await start(prDir)
+  for (const kase of Object.keys(CASES)) {
+    await start(mainDir, 'main', kase)
+    await start(prDir, 'pr', kase)
+  }
   console.log('Gauge run requests:', requests)
-  outcome = await compare(requests)
+  outcome = await compare()
 } finally {
-  await cancelUnfinished(requests)
+  await cancelUnfinished()
 }
 const summary = report(outcome)
 console.log(summary)

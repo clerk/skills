@@ -10,7 +10,7 @@ config:
       models: [claude-sonnet-5-5]
     - agent: CODEX_CLI
       models: [gpt-6.2-sol]
-  sampleCount: 6
+  sampleCount: 3
   repoUrl: https://github.com/royanger/nextjs-news-hub-sample-repo
   repoRef: 9339de23fcd5a6407697e2fae0b6dafafde094e3
   inputs: [clerk-setup]

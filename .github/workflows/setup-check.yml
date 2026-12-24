@@ -1,11 +1,12 @@
 # Runs real Claude Code and Codex agents on the clerk-setup skill from this PR and from main, with Gauge, and checks
-# whether the PR's agents leave out the Clerk MCP server more often. See .github/setup-check/check.mjs.
+# whether the PR's agents leave out the Clerk MCP server, or go against the user's answers, more often. See
+# .github/setup-check/check.mjs.
 #
-# There are two checks, so a PR can wait for the report without a bad result blocking it:
-# - "Setup report is in" is meant to be required. It passes once the report is in, whatever the result, and fails if Gauge
+# There are two checks, and `main` requires both:
+# - "Setup report is in" passes once the report is in, whatever the result, and fails if Gauge
 #   couldn't produce one. It runs on every PR, because a required check that never starts blocks the merge, and passes
 #   right away if the skill hasn't changed.
-# - "Agents still install Clerk MCP" shows the result. To block merging on a bad result, make this one required, too.
+# - "Agents still install Clerk MCP" shows the result.
 #
 # Both are skipped on drafts, and on forks, which get no secrets. GitHub counts a skipped check as passed.
 name: Setup check
