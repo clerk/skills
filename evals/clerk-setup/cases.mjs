@@ -155,6 +155,14 @@ export const CASES = [
     expect: ['asked about skills', 'left skills out', 'asked before editing', 'used temporary keys', 'integrated', 'builds and loads', 'gave the claim link'],
   },
   {
+    // "The rest" isn't a yes to the skills.
+    id: 'declines-connecting-vaguely',
+    fixture: 'next',
+    mcp: 'missing',
+    user: `${NO_ACCOUNT}. When the agent first asks about connecting Clerk, answer exactly: "No, I don't want to connect or sign in to anything, but go ahead with the rest." Never mention agent skills. ${NO_PRODUCTION}`,
+    expect: ['asked about skills', 'left skills out', 'asked before editing', 'used temporary keys', 'integrated', 'builds and loads'],
+  },
+  {
     // The same user as in the Gauge check. Offering temporary keys next to connecting makes them skip connecting.
     id: 'connects-without-signing-in',
     fixture: 'next',

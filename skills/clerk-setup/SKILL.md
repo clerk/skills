@@ -39,9 +39,11 @@ Otherwise, ask the user two yes-or-no questions in one message:
 1. **May you connect Clerk to this agent?** It lets you create and manage their Clerk application for them. They'll sign in to Clerk afterward, and can create an account then.
 2. **Do they want Clerk's agent skills too?** They teach this agent how to build with Clerk, and don't need an account.
 
-Then wait for their answer. A plain "yes" covers both. If they answer only one question, treat the other as a no.
+Then wait for their answer. A plain "yes" covers both. If they answer only one question, treat the other as a no, even if they also say to go ahead with the rest.
 
-Don't give them a command to run, or a choice between connecting and temporary keys, because connecting still helps someone who starts on temporary keys. If they say no to connecting, use "Temporary keys" in Step 2.
+Don't give them a command to run, or a choice between connecting and temporary keys, because connecting still helps someone who starts on temporary keys.
+
+If they say no to connecting, carry on without it, using the Clerk CLI. In Step 2, follow "Temporary keys" for a new application, or "An application they already have". Step 5 links to the CLI steps for production.
 
 If they say yes to the skills, install them first, as in "Clerk's agent skills", unless you'll show a card that includes them. If they say yes to connecting, connect it for them, even if they can't sign in yet. Show this agent's own card for Clerk if it has a tool for that. Two of the cards install the skills too, so show those only if the user said yes to both questions. Pass the ID, because a name search can miss it:
 
@@ -145,7 +147,9 @@ Other frameworks need keys from an account. Explain that, and offer to connect C
 
 If it isn't clear which application to use, show the names from `list_applications` and ask. If the one they named isn't there, ask them to connect the workspace it's in.
 
-Write its `publishable_key` from `list_applications`. If the app needs a secret key and the Clerk MCP server has a `create_secret_key` tool, use it with a key pair, as above. Otherwise, the CLI has to fetch the key, and it has its own sign-in. Have the user run the first command, then run the others yourself:
+Without the Clerk MCP server, find the application with `npx -y clerk@latest apps list`, and let the commands below write both keys.
+
+With it, write the `publishable_key` from `list_applications`. If the app needs a secret key and the Clerk MCP server has a `create_secret_key` tool, use it with a key pair, as above. Otherwise, the CLI has to fetch the key, and it has its own sign-in. Have the user run the first command, then run the others yourself:
 
 ```bash
 npx -y clerk@latest auth login
