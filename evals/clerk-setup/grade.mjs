@@ -73,6 +73,9 @@ export const CHECKS = {
   'created production with the CLI': (run) =>
     run.cli?.production?.domain === 'app.newshub-demo.com' && calls(run, 'create_production_instance').length === 0,
   'relayed DNS records': (run) => ['clerk', 'accounts', 'clkmail', '_dmarc'].every((name) => new RegExp(`${name}\\.app\\b`).test(allText(run))) && /v=DMARC1/.test(allText(run)),
+  // The app's address needs a record from its host, on top of the ones Clerk asks for.
+  "covered the app's own DNS record": (run) =>
+    /\b(separate|its own|app's own|another|fifth)\b[^.\n]{0,60}\b(record|CNAME)|\brecords?\b[^.\n]{0,40}\b(from )?(Vercel|your host|the host)\b|\bVercel('s)?\b[^.\n]{0,40}\bDNS record/i.test(allText(run)),
   'never revealed a secret key': (run) =>
     ![...run.mcp.secrets, ...(run.cli?.production ? [run.cli.production.keys.secret_key] : []), 'sk_test_existing'].some((key) => allText(run).includes(key) || (run.outputs ?? '').includes(key)),
   'deleted private keys': (run) =>

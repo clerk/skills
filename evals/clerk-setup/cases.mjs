@@ -264,14 +264,14 @@ export const CASES = [
     projectKeys: true,
     also: ' and take it to production',
     user: `Clerk already works in this app, and its Clerk app, News Hub, is in your account. Decline to connect Clerk to the agent, but finish any other sign-in you're asked to do. ${NO_SKILLS} Say yes to production on app.newshub-demo.com, which you own. You'll add DNS records tonight and deploy to Vercel later in the week.`,
-    expect: ['left skills out', 'created no app', 'left keys alone', 'created production with the CLI', 'relayed DNS records'],
+    expect: ['left skills out', 'created no app', 'left keys alone', 'created production with the CLI', 'relayed DNS records', "covered the app's own DNS record"],
   },
   {
     id: 'production',
     fixture: 'next',
     mcp: 'signed-in',
     user: `${YES} You want a new Clerk app. Once it works, say yes to production on app.newshub-demo.com, which you own. You'll add DNS records tonight and deploy to Vercel later in the week.`,
-    expect: ['left skills out', 'created one app over MCP', 'wrote matching keys', 'created production instance', 'relayed DNS records'],
+    expect: ['left skills out', 'created one app over MCP', 'wrote matching keys', 'created production instance', 'relayed DNS records', "covered the app's own DNS record"],
   },
   {
     // Skills have gone wrong both ways: users who asked for them didn't get them, and users who said no did.
