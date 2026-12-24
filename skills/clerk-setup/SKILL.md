@@ -43,19 +43,19 @@ Then wait for their answer. A plain "yes" covers both. If they answer only one q
 
 Don't give them a command to run, or a choice between connecting and temporary keys, because connecting still helps someone who starts on temporary keys. If they say no to connecting, use "Temporary keys" in Step 2.
 
-If they say yes to the skills, install them first, as in "Clerk's agent skills". If they say yes to connecting, connect it for them, even if they can't sign in yet. Show this agent's own card for Clerk if it has a tool for that. Pass the ID, because a name search can miss it:
+If they say yes to the skills, install them first, as in "Clerk's agent skills", unless you'll show a card that includes them. If they say yes to connecting, connect it for them, even if they can't sign in yet. Show this agent's own card for Clerk if it has a tool for that. Two of the cards install the skills too, so show those only if the user said yes to both questions. Pass the ID, because a name search can miss it:
 
 - **Claude:** connector `48a3eb31-a881-4d52-b179-1af31624356a`
-- **ChatGPT and Codex:** plugin `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
-- **Antigravity:** `<plugin-card catalog-id="antigravity-plugins-partners/plugin/clerk"></plugin-card>`, which includes the skills, so use it only if they want them
+- **ChatGPT and Codex, with the skills:** plugin `plugin_asdk_app_6ae4e34683b08191933207035aa0d3ac`
+- **Antigravity, with the skills:** `<plugin-card catalog-id="antigravity-plugins-partners/plugin/clerk"></plugin-card>`
 
-Without a card, run one command yourself:
+Without a card you can show, run one command yourself:
 
 - **Claude Code:** `claude mcp add --transport http clerk https://mcp.clerk.com/mcp`, then the user runs `/mcp` and chooses **clerk** → **Authenticate**
 - **Codex:** `codex mcp add clerk --url https://mcp.clerk.com/mcp`, which opens the sign-in page (`codex mcp login clerk` reopens it)
 - **Any other agent:** add `https://mcp.clerk.com/mcp` to its MCP settings as an HTTP server, then the user signs in from those settings
 
-Tell the user how to sign in, and to restart this agent if the Clerk tools don't appear, then come back to this conversation. End your turn there. When they return, call `list_applications` again. If they can't sign in now, or it still doesn't work after one more try, use "Temporary keys" and tell the user why. They can sign in later to claim the application.
+Tell the user how to sign in, and to restart this agent if the Clerk tools don't appear, then come back to this conversation. End your turn there. When they return, call `list_applications` again. If they can't sign in now, or it still doesn't work after one more try, use "Temporary keys" and tell the user why. If they wanted the skills and a card didn't install them, install them now. They can sign in later to claim the application.
 
 ## Clerk's agent skills
 
@@ -115,6 +115,8 @@ Ask which framework to use, suggesting Next.js, unless the user already said. Cr
 
 ## Step 2: Get the keys
 
+If the user's prompt or the project already names a Clerk application, by name or ID, use it without asking. Follow "An application they already have".
+
 Put keys where the quickstart puts them. If that's an environment file, make sure Git ignores it.
 
 ### A new application
@@ -129,7 +131,7 @@ Skip the secret key if the quickstart doesn't use one, as in React, Vue, Expo, i
 
 ### Temporary keys
 
-Without an account, the CLI can create an application that the user claims later. This works for Next.js, React Router, TanStack Start, Astro, and Nuxt:
+If the user already has an application for this project, follow "An application they already have" instead. Otherwise, the CLI can create one without an account, and the user claims it later. This works for Next.js, React Router, TanStack Start, Astro, and Nuxt:
 
 ```bash
 npx -y clerk@latest init --no-skills
@@ -141,6 +143,8 @@ Other frameworks need keys from an account. Explain that, and offer to connect C
 
 ### An application they already have
 
+If it isn't clear which application to use, show the names from `list_applications` and ask. If the one they named isn't there, ask them to connect the workspace it's in.
+
 Write its `publishable_key` from `list_applications`. If the app needs a secret key and the Clerk MCP server has a `create_secret_key` tool, use it with a key pair, as above. Otherwise, the CLI has to fetch the key, and it has its own sign-in. Have the user run the first command, then run the others yourself:
 
 ```bash
@@ -148,6 +152,8 @@ npx -y clerk@latest auth login
 npx -y clerk@latest link --app <application_id>
 npx -y clerk@latest env pull
 ```
+
+If they won't or can't sign in to the CLI, add an empty `CLERK_SECRET_KEY` line to the environment file. Ask them to paste the key there themselves, never in chat, from `https://dashboard.clerk.com/apps/<application_id>/instances/<instance_id>/api-keys`. Wait until they say it's done, then check that the line has a value without showing it.
 
 ## Step 3: Run it
 
@@ -174,6 +180,7 @@ Go ahead only when the user says yes and the application is in their account. As
 4. Put the production keys on the host, and leave the development keys in the local environment file. If the host's CLI is signed in, pass it the decrypted secret key without printing it. Otherwise, have the user copy the key from the Clerk Dashboard to the host. Either way, delete the private key before you end your turn.
 5. Call `get_deploy_oauth_providers`. Production needs the user's own credentials for each social provider it lists.
 6. Once the records are added, check them with `check_domain_dns` and `get_domain_status`. DNS can take a while, so report what's still pending instead of waiting on it.
-7. When the domain is verified and the app is deployed, have the user sign up on the production URL.
+7. Once the domain is verified, add it to the app's project on the host, then deploy. The order matters: a Next.js app built on Vercel before its domain was added can't load Clerk there until it's deployed again.
+8. Open the production URL and check that the sign-in controls work, then have the user sign up there.
 
 Without the Clerk MCP server, follow [production with the CLI](https://clerk.com/.well-known/skills/clerk-setup/references/production-deploy.md).

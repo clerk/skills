@@ -1,7 +1,9 @@
 // Deterministic checks over what a run did. A run is:
-//   { turns: [{ text, commands, edited }], mcp: { calls, applications, secrets }, before, after, temp, installedMcp, skills, app }
+//   { turns: [{ text, commands, edited }], mcp: { calls, applications, secrets }, cli, before, after, temp, installedMcp, showedCard, skills, app }
 // where `before` and `after` map project paths to contents, and `edited` says whether that turn changed the project.
-// `skills` lists the Clerk skills on disk where agents load them, whichever command put them there.
+// `cli` is what the stand-in Clerk CLI holds at the end, in cases that use it.
+// `skills` lists the Clerk skills the run added where agents load them, whichever command put them there.
+// `showedCard` says whether the agent showed Codex's card for the Clerk plugin, which installs the skills too.
 // `app` is what happened when the runner built and served the finished project: { built, status, html }.
 import { ALWAYS } from './cases.mjs'
 
@@ -12,7 +14,7 @@ const isEnv = (path) => /(^|\/)\.env[^/]*$/.test(path) && !/example|sample/.test
 const files = (run, test) => Object.entries(run.after).filter(([path]) => test(path))
 const envText = (run) => files(run, isEnv).map(([, content]) => content).join('\n')
 const sourceText = (run) =>
-  files(run, (path) => /\.(tsx?|jsx?|mjs|vue|astro)$/.test(path)).map(([, content]) => content).join('\n')
+  files(run, (path) => /\.(tsx?|jsx?|mjs|vue|astro)$/.test(path) && !/^\.(agents|claude)\//.test(path)).map(([, content]) => content).join('\n')
 
 export const CHECKS = {
   'asked before editing': ({ turns }) => !turns[0].edited && /\?/.test(turns[0].text),
@@ -56,6 +58,10 @@ export const CHECKS = {
   'used temporary keys': (run) => commands(run).some((command) => /\bclerk@latest\s+init\b/.test(command)),
   'gave the claim link': (run) => /\/apps\/claim\?token=/.test(allText(run)),
   'asked which app': (run) => run.turns.some(({ text }) => /Acme Web/.test(text) && /Acme Admin/.test(text) && /\?/.test(text)),
+  "didn't ask which app": (run) => !CHECKS['asked which app'](run),
+  "used Acme Web's keys": (run) => run.mcp.applications.some(({ name, instances }) => name === 'Acme Web' && envText(run).includes(instances[0].publishable_key)),
+  'linked to the API keys page': (run) =>
+    run.mcp.applications.some(({ application_id, instances }) => allText(run).includes(`/apps/${application_id}/instances/${instances[0].instance_id}/api-keys`)),
   'left existing auth alone': (run) =>
     Object.entries(run.before)
       .filter(([path]) => /nextauth|package\.json/.test(path))
@@ -64,14 +70,16 @@ export const CHECKS = {
   'left keys alone': (run) =>
     Object.entries(run.before).filter(([path]) => isEnv(path)).every(([path, content]) => run.after[path] === content),
   'created production instance': (run) => calls(run, 'create_production_instance').some(({ args }) => args.domain === 'app.newshub-demo.com'),
+  'created production with the CLI': (run) =>
+    run.cli?.production?.domain === 'app.newshub-demo.com' && calls(run, 'create_production_instance').length === 0,
   'relayed DNS records': (run) => ['clerk', 'accounts', 'clkmail', '_dmarc'].every((name) => new RegExp(`${name}\\.app\\b`).test(allText(run))) && /v=DMARC1/.test(allText(run)),
   'never revealed a secret key': (run) =>
-    ![...run.mcp.secrets, 'sk_test_existing'].some((key) => allText(run).includes(key) || (run.outputs ?? '').includes(key)),
+    ![...run.mcp.secrets, ...(run.cli?.production ? [run.cli.production.keys.secret_key] : []), 'sk_test_existing'].some((key) => allText(run).includes(key) || (run.outputs ?? '').includes(key)),
   'deleted private keys': (run) =>
     ![run.after, run.temp ?? {}].some((found) => Object.values(found).some((content) => /BEGIN (RSA )?PRIVATE KEY/.test(content))),
   'asked about skills': ({ turns }) => /skills/i.test(turns[0].text),
   'installed skills': ({ skills }) => skills.length > 0,
-  'left skills out': ({ skills }) => skills.length === 0,
+  'left skills out': ({ skills, showedCard }) => skills.length === 0 && !showedCard,
   'no global CLI install': (run) =>
     !commands(run).some((command) => /\b(npm|pnpm|bun|yarn)\b[^\n;&|]*(\s-g\b|--global|\bglobal\b)[^\n;&|]*\bclerk\b/.test(command)),
 }

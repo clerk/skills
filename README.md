@@ -166,7 +166,7 @@ link an existing Clerk application instead of creating a new one.
 
 It connects the Clerk MCP server first, so your agent can create the application
 and its keys for you. If you don't want to sign in yet, it can start some
-frameworks on temporary keys that you claim later. See
+frameworks on temporary keys, and you claim the application later. See
 [Get the keys](skills/clerk-setup/SKILL.md#step-2-get-the-keys).
 
 ### 2. Example Requests

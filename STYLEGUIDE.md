@@ -84,7 +84,7 @@ Docs quickstart cards and the Dashboard publish this prompt as plain text, paste
 
 ## Install agent skills only on a yes
 
-Users have been given skills they declined, and not given skills they asked for. Ask about the skills separately from connecting Clerk, and install them with one command of their own. Don't let another command decide: `clerk init` installs them by default in an agent, so always pass `--no-skills`.
+Agents have installed skills users declined, and skipped skills they asked for. Ask about the skills separately from connecting Clerk, and install them with one command of their own. Don't let another command decide: `clerk init` installs them by default in an agent, so always pass `--no-skills`.
 
 ## Write links as Markdown links
 

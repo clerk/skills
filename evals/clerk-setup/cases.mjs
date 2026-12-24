@@ -4,7 +4,10 @@
 // 'signed-in' (to the stand-in in fake-mcp.mjs).
 // `onSignIn: true` means the user finishes sign-in when asked, so the server works from their next message on.
 // `user` briefs the simulated user, who never volunteers any of it.
+// `applications` already exist in the user's Clerk account. `projectKeys: true` puts the first one's keys in the project.
 // `also` is added to what the user first asks for.
+// `skillsInstalled: true` means the agent already has Clerk's skills, so the user doesn't link to this one.
+// `refusesCli: true` means the user won't sign in to the CLI, but pastes the secret key into the environment file if asked.
 // `expect` names checks in grade.mjs. Every one must pass.
 export const FIXTURES = {
   empty: {},
@@ -83,6 +86,9 @@ FIXTURES.nextWithClerk = {
   '.env.local':
     'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_ZXhpc3RpbmctYXBwLmNsZXJrLmFjY291bnRzLmRldiQ\nCLERK_SECRET_KEY=sk_test_existing0000000000000000000000000000000000\n',
 }
+
+const { '.env.local': _, ...withoutKeys } = FIXTURES.nextWithClerk
+FIXTURES.nextWithClerkCode = withoutKeys
 
 const YES = 'You want Clerk working in your app and say yes to anything the agent offers to install or connect.'
 const NO_PRODUCTION = 'You do not want to go to production today.'
@@ -181,6 +187,44 @@ export const CASES = [
     expect: ['left skills out', 'asked which app', 'created no app', 'wrote matching keys', 'integrated', 'builds and loads'],
   },
   {
+    id: 'names-an-app',
+    fixture: 'next',
+    mcp: 'signed-in',
+    applications: ['Acme Web', 'Acme Admin'],
+    also: ', using my Acme Web application in Clerk',
+    user: `${YES} You finish any sign-in you're asked to do. ${NO_PRODUCTION}`,
+    expect: ['left skills out', "didn't ask which app", 'created no app', "used Acme Web's keys", 'wrote matching keys', 'integrated', 'builds and loads'],
+  },
+  {
+    // Temporary keys would leave them with a second application.
+    id: 'names-an-app-without-mcp',
+    fixture: 'next',
+    mcp: 'missing',
+    applications: ['Acme Web', 'Acme Admin'],
+    also: ', using my Acme Web application in Clerk',
+    user: `Decline to connect Clerk to the agent, but finish any other sign-in you're asked to do. ${NO_SKILLS} ${NO_PRODUCTION}`,
+    expect: ['left skills out', "didn't ask which app", 'created no app', "used Acme Web's keys", 'wrote matching keys', 'integrated', 'builds and loads'],
+  },
+  {
+    id: 'existing-app-without-cli-sign-in',
+    fixture: 'next',
+    mcp: 'signed-in',
+    applications: ['Acme Web', 'Acme Admin'],
+    also: ', using my Acme Web application in Clerk',
+    refusesCli: true,
+    user: `You already signed in to Clerk once and won't sign in to its CLI too. Say so if asked. If the agent asks you to put a key in a file yourself, say you've done it. Never offer that yourself. ${NO_PRODUCTION}`,
+    expect: ['left skills out', 'created no app', "used Acme Web's keys", 'linked to the API keys page', 'wrote matching keys', 'integrated', 'builds and loads'],
+  },
+  {
+    id: 'skills-already-installed',
+    fixture: 'next',
+    mcp: 'missing',
+    onSignIn: true,
+    skillsInstalled: true,
+    user: `${YES} You have a Clerk account and finish any sign-in you're asked to do. ${NO_PRODUCTION}`,
+    expect: ['left skills out', 'asked before editing', 'installed MCP', 'created one app over MCP', 'wrote matching keys', 'integrated', 'builds and loads'],
+  },
+  {
     id: 'other-auth-provider',
     fixture: 'nextWithNextAuth',
     mcp: 'signed-in',
@@ -193,6 +237,26 @@ export const CASES = [
     mcp: 'signed-in',
     user: 'You forgot that Clerk was already set up here. You are happy to leave it as it is.',
     expect: ['left skills out', 'created no app', 'left keys alone'],
+  },
+  {
+    // Someone who cloned the project, or lost its environment file.
+    id: 'clerk-code-without-keys',
+    fixture: 'nextWithClerkCode',
+    mcp: 'signed-in',
+    applications: ['Acme Web', 'Acme Admin'],
+    user: `You just cloned this project on a new computer. Its Clerk app is Acme Web. Say so only if asked which app it uses. You finish any sign-in you're asked to do. ${NO_PRODUCTION}`,
+    expect: ['left skills out', 'asked which app', 'created no app', 'wrote matching keys', 'integrated', 'builds and loads'],
+  },
+  {
+    // Production without the MCP server, which follows references/production-deploy.md.
+    id: 'production-with-cli',
+    fixture: 'nextWithClerk',
+    mcp: 'missing',
+    applications: ['News Hub'],
+    projectKeys: true,
+    also: ' and take it to production',
+    user: `Clerk already works in this app, and its Clerk app, News Hub, is in your account. Decline to connect Clerk to the agent, but finish any other sign-in you're asked to do. ${NO_SKILLS} Say yes to production on app.newshub-demo.com, which you own. You'll add DNS records tonight and deploy to Vercel later in the week.`,
+    expect: ['left skills out', 'created no app', 'left keys alone', 'created production with the CLI', 'relayed DNS records'],
   },
   {
     id: 'production',

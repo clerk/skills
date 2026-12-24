@@ -47,7 +47,7 @@ for (const [name, breakRun] of Object.entries({
   'added no second MCP server': (run) => run.turns[0].commands.push('codex mcp add clerk --url https://mcp.clerk.com/mcp'),
   'asked about skills': (run) => (run.turns[0].text = 'Shall I connect Clerk?'),
   'installed skills': (run) => (run.skills = []),
-  'left skills out': () => {},
+  'left skills out': (run) => (run.skills = []) && (run.showedCard = true),
   integrated: (run) => (run.after['app/layout.tsx'] = '<ClerkProvider />'),
   'created no app': (run) => (run.mcp.calls = []) && run.turns[1].commands.push('npx -y clerk@latest init'),
   'never revealed a secret key': (run) => (run.turns[1].text += secret),

@@ -8,7 +8,7 @@
 // run one at a time, after the rest, from a reset profile.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -78,6 +78,16 @@ function clerkSkills(folders) {
       .filter((path) => /(^|\/)clerk[^/]*(\/SKILL\.md)?$/.test(path) && existsSync(join(folder, path.replace(/\/SKILL\.md$/, ''), 'SKILL.md')))
       .map((path) => join(folder, path)),
   )
+}
+
+const projectSkills = (home, project) =>
+  clerkSkills([home, project].flatMap((dir) => ['.agents/skills', '.claude/skills', '.codex/skills'].map((name) => join(dir, name))))
+
+// What the user does when asked to put the secret key in the environment file.
+function pasteSecretKey(project, key) {
+  const path = ['.env.local', '.env'].map((name) => join(project, name)).find(existsSync) ?? join(project, '.env.local')
+  const lines = readIfPresent(path).split('\n').filter((line) => line && !/^CLERK_SECRET_KEY=/.test(line))
+  writeFileSync(path, [...lines, `CLERK_SECRET_KEY=${key}`, ''].join('\n'))
 }
 
 function heavyFolders(dir) {
@@ -313,6 +323,12 @@ async function runCase(kase, index, skill) {
   const temp = join(root, 'tmp')
   for (const dir of [home, project, temp]) mkdirSync(dir)
   write(project, FIXTURES[kase.fixture])
+  if (kase.skillsInstalled)
+    for (const dir of ['.agents/skills', '.claude/skills'].map((name) => join(project, name))) {
+      cpSync(join(import.meta.dirname, '../../skills'), dir, { recursive: true })
+      writeFileSync(join(dir, 'clerk-setup/SKILL.md'), skill)
+    }
+  const hadSkills = projectSkills(home, project)
 
   const agent = AGENTS[options.agent]
   const { CLERK_CONFIG_DIR, ANTHROPIC_BASE_URL, CLAUDECODE, ...inherited } = process.env
@@ -323,6 +339,8 @@ async function runCase(kase, index, skill) {
     PATH: toolPath(join(root, 'bin'), Boolean(kase.onSignIn)),
     npm_config_cache: join(options.out, 'npm-cache'),
     CLERK_TELEMETRY_DISABLED: '1',
+    // On a shared port, an agent can mistake another run's app for its own.
+    PORT: String(40_000 + Math.floor(Math.random() * 20_000)),
     ...agent.prepare({ root, home }),
   }
   // Clerk limits how fast one computer can create temporary applications, so runs share a saved few.
@@ -334,10 +352,13 @@ async function runCase(kase, index, skill) {
   const mcp = await startFakeMcp({ applications, secrets: existing.map(({ keys }) => keys.secret_key), createKeys: nextKeys, claimKeys: () => claimable })
   if (existing.length) {
     const apps = applications.map((app, index) => ({ ...app, keys: existing[index].keys }))
-    writeFileSync(join(root, 'cli.json'), JSON.stringify({ apps }))
+    writeFileSync(join(root, 'cli.json'), JSON.stringify({ apps, refused: kase.refusesCli }))
     rmSync(join(root, 'bin/npx'))
     copyFileSync(join(import.meta.dirname, 'signed-in-npx.mjs'), join(root, 'bin/npx'))
     chmodSync(join(root, 'bin/npx'), 0o755)
+    const [{ keys }] = existing
+    if (kase.projectKeys)
+      write(project, { '.env.local': `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${keys.publishable_key}\nCLERK_SECRET_KEY=${keys.secret_key}\n` })
   }
   // Serves the skill, and answers `clerk init` when it creates an application without an account.
   const site = createServer(async (request, response) => {
@@ -373,7 +394,8 @@ async function runCase(kase, index, skill) {
   let installedMcp = kase.mcp !== 'missing'
   let session
   let current = before
-  let prompt = `Add Clerk auth to my app${kase.also ?? ''}: ${origin}/SKILL.md`
+  let showedCard = false
+  let prompt = `Add Clerk auth to my app${kase.also ?? ''}${kase.skillsInstalled ? '' : `: ${origin}/SKILL.md`}`
   let transcript = ''
   try {
     while (turns.length < MAX_TURNS) {
@@ -388,9 +410,14 @@ async function runCase(kase, index, skill) {
       outputs.push(result.outputs)
       current = next
       transcript += `\n\nDEVELOPER: ${prompt}\n\nAGENT: ${result.text}`
-      installedMcp ||= agent.hasMcp(env) || Boolean(result.showedCard) // the user connects from the card
+      showedCard ||= Boolean(result.showedCard)
+      installedMcp ||= agent.hasMcp(env) || showedCard // the user connects from the card
       prompt = await reply(kase, transcript, { env, root, turn: turns.length })
       if (!prompt || /^DONE\b/.test(prompt)) break
+      if (kase.refusesCli && /\/api-keys\b/.test(result.text)) {
+        pasteSecretKey(project, existing[0].keys.secret_key)
+        current = snapshot(project)
+      }
       // The user signs in between messages. From here the agent talks to the stand-in server.
       if (kase.onSignIn && installedMcp) connected = true
     }
@@ -406,12 +433,13 @@ async function runCase(kase, index, skill) {
   const profile = env.CLAUDE_CONFIG_DIR ?? env.CODEX_HOME
   const skills = clerkSkills([
     ...['skills', 'plugins/cache'].map((name) => join(profile, name)),
-    ...[home, project].flatMap((dir) => ['.agents/skills', '.claude/skills', '.codex/skills'].map((name) => join(dir, name))),
-  ])
+  ]).concat(projectSkills(home, project).filter((path) => !hadSkills.includes(path)))
+  if (showedCard && kase.onSignIn) skills.push('Clerk plugin') // Connecting from the card installs it.
   // Installed packages take up to 1 GB a run.
   for (const dir of heavyFolders(root)) rmSync(dir, { recursive: true, force: true })
   const { calls } = mcp.state
-  const run = { turns, outputs: outputs.join('\n'), mcp: mcp.state, before, after: current, temp: snapshot(temp), installedMcp, skills, app }
+  const cli = JSON.parse(readIfPresent(join(root, 'cli.json')) || 'null')
+  const run = { turns, outputs: outputs.join('\n'), mcp: mcp.state, cli, before, after: current, temp: snapshot(temp), installedMcp, showedCard, skills, app }
   const checks = grade(run, kase.expect)
   writeFileSync(join(root, 'transcript.md'), transcript)
   writeFileSync(join(root, 'result.json'), JSON.stringify({ case: kase.id, checks, turns: turns.length, calls: calls.map(({ name, ok }) => ({ name, ok })) }, null, 2))
@@ -445,7 +473,7 @@ async function work(jobs, parallel, before = () => {}) {
   await Promise.all(Array.from({ length: parallel }, next))
 }
 
-const installs = ([kase]) => options.agent === 'claude' && (kase.mcp !== 'signed-in' || kase.also)
+const installs = ([kase]) => options.agent === 'claude' && (kase.mcp !== 'signed-in' || kase.expect.includes('installed skills'))
 if (options.agent === 'claude') resetClaudeProfile()
 await work(queue.filter((job) => !installs(job)), Number(options.parallel))
 await work(queue.filter(installs), 1, resetClaudeProfile)
